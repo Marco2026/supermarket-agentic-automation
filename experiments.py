@@ -10,6 +10,11 @@ from communication.Network import Network
 random.seed(SEED)
 
 LAYOUT = """
+WWBWBWWWWWWWWWWWNNNN
+WBWBWBWWWWWWWWWWNNNN
+WWBWBWWWWWWWWWWWNNNN
+WBWBWBWWWWWWWWWWNNNN
+NNNNNNNNNFFNNNNNNNNN
 SFFFFFFFFFFFFFFFFFFS
 SFFFFFFFFFFFFFFFFFFS
 SFFSSFFSSFFSSFFSSFFS
@@ -27,14 +32,14 @@ FFFCFFFCFFFFCFFFCFFF
 FFFFFFFFFFFFFFFFFFFF
 """
 
-world = GridWorld(LAYOUT, agent_starts={1: (19, 14), 2: (19, 13), 3: (19, 12)})
+world = GridWorld(LAYOUT, agent_starts={1: (19, 19), 2: (19, 18), 3: (19, 17)})
 
 locations = {shelf.product: pos for pos, shelf in world.shelves.items()}
 
-cart_1_pos = (3, 13)
-cart_2_pos = (7, 13)
-cart_3_pos = (12, 13)
-cart_4_pos = (16, 13)
+cart_1_pos = (3, 18)
+cart_2_pos = (7, 18)
+cart_3_pos = (12, 18)
+cart_4_pos = (16, 18)
 
 network = Network()
 

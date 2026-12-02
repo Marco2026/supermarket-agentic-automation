@@ -3,8 +3,8 @@ from matplotlib.patches import Rectangle, Circle
 from .Shelf import Shelf
 from .Cart import Cart
 
-COLORS = {"F": "#eeeeee", "S": "saddlebrown", "C": "steelblue"}
-VALID_CELLS = set("FSCN")
+COLORS = {"F": "snow", "S": "sienna", "C": "cornflowerblue", "W": "darkgrey", "B": "greenyellow"}
+VALID_CELLS = set("FSCWBN")
 
 # Acciones de movimiento: (dx, dy). La fila 0 está arriba.
 MOVES = {
