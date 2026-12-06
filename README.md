@@ -43,6 +43,7 @@ The desire of a BDI Agent is the objective it is actually trying to accomplish. 
      "cart": (8, 1),                              # cart assigned to the current order
      "order": {"Product 7": 1, "Product 2": 2}},  # product: quantity
     {"type": "GO_TO", "target": (5, 2)},          # simple desire
+    {"type": "CHARGE"},                           # high-priority desire inserted by the reactive layer
 ]
 ```
 
@@ -56,6 +57,9 @@ The intentions of a BDI Agent are the steps it must follow to achieve its desire
     {"type": "PUT", "target": (8, 1)},                              # interaction action
     {"type": "FETCH", "product": "Product 2", "cart": (8, 1)},      # pending: it expands in its turn
     {"type": "FETCH", "product": "Product 2", "cart": (8, 1)},
+    {"type": "GO_TO", "target": (1, 0), "exact": True, "path": [(1, 1), (1, 0)]},  # exact charger cell
+    {"type": "PLUG_IN"},
+    {"type": "UNPLUG"},
 ]
 ```
 
@@ -109,11 +113,18 @@ The agent leaves the team and becomes free for other managers. It is sent to the
 {"type": "RELEASE", "from": (3, 13), "to": 2}
 ```
 
+6. LEAVE (agent $\to$ manager)
+Sent when an agent finishes its current `FETCH` (no active intentions and carrying nothing) with battery below `LOW_BATTERY_THRESHOLD`. The agent leaves the team so the manager can reopen any awarded task and recruit/reallocate immediately.
+
+```python
+{"type": "LEAVE", "from": 1, "to": (3, 13)}
+```
+
 ### Level 2: Task allocation (manager $\leftrightarrow$ its team)
 
 Each unit of a product in the order is a task. The manager only talks to the members of its team that have no task assigned.
 
-6. CFP (manager $\to$ idle team members)
+7. CFP (manager $\to$ idle team members)
 Announces the open tasks.
 
 ```python
@@ -121,7 +132,7 @@ Announces the open tasks.
  "tasks": {0: "Product 7", 1: "Product 2", 2: "Product 2"}}   # task_id: product
 ```
 
-7. PROPOSE (agent $\to$ manager)
+8. PROPOSE (agent $\to$ manager)
 Answer to a CFP with the cost (steps to the shelf) of every reachable task. It is only sent if the CFP comes from the agent's manager and the agent has no task; otherwise the agent does not answer.
 
 ```python
@@ -129,7 +140,7 @@ Answer to a CFP with the cost (steps to the shelf) of every reachable task. It i
  "bids": {0: 14, 1: 22, 2: 22}}                                # task_id: cost
 ```
 
-8. ACCEPT (manager $\to$ winning agent)
+9. ACCEPT (manager $\to$ winning agent)
 Assigns a task. Offers are sorted by cost and every agent gets at most one task per round.
 
 ```python
@@ -137,14 +148,14 @@ Assigns a task. Offers are sorted by cost and every agent gets at most one task 
  "task_id": 0, "product": "Product 7"}
 ```
 
-9. DONE (agent $\to$ manager)
+10. DONE (agent $\to$ manager)
 Sent when the agent puts the product in the cart (the PUT succeeds). The agent stays in the team until it is released.
 
 ```python
 {"type": "DONE", "from": 1, "to": (3, 13), "task_id": 0}
 ```
 
-10. FAIL (agent $\to$ manager)
+11. FAIL (agent $\to$ manager)
 Sent for every pending task when the agent abandons its plan (for example, a product without a shelf or a failed PICK/PUT). The manager reopens the task and announces it again.
 
 ```python
