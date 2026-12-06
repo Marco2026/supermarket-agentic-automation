@@ -2,9 +2,11 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle, Circle
 from .Shelf import Shelf
 from .Cart import Cart
+from .BatteryCharger import BatteryCharger
 
 COLORS = {"F": "snow", "S": "sienna", "C": "cornflowerblue", "W": "darkgrey", "B": "greenyellow"}
 VALID_CELLS = set("FSCWBN")
+WALKABLE_CELLS = set("FWB")
 
 # Acciones de movimiento: (dx, dy). La fila 0 está arriba.
 MOVES = {
@@ -38,10 +40,13 @@ class GridWorld:
 
         self.shelves = {}
         self.carts = {}
-        self.load_shelves_and_carts()
+        self.chargers = {}
+        self.load_shelves_carts_and_chargers()
 
         self._fig = None                 # figura de matplotlib (se crea al hacer render)
         self._ax = None
+        self._info_ax = None
+        self._info_text = None
         self._agent_artists = []
 
         if agent_starts is not None:
@@ -76,8 +81,8 @@ class GridWorld:
         for aid, (x, y) in starts.items():
             if not (0 <= x < self.width and 0 <= y < self.height):
                 raise ValueError(f"Agente {aid}: {(x, y)} fuera del mapa")
-            if self.grid[y][x] != "F":
-                raise ValueError(f"Agente {aid}: {(x, y)} no es suelo (F)")
+            if self.grid[y][x] not in WALKABLE_CELLS:
+                raise ValueError(f"Agente {aid}: {(x, y)} no es suelo (F, W o B)")
 
         self._initial_positions = dict(starts)
         self.agents = dict(starts)
@@ -86,6 +91,8 @@ class GridWorld:
     def reset(self):
         self.agents = dict(self._initial_positions)
         self.carrying = {a: None for a in self._initial_positions}
+        for charger in self.chargers.values():
+            charger.occupied_by = None
 
     def perceive(self, agent_id):
         """Lo único que el agente puede saber del estado dinámico del mundo."""
@@ -107,6 +114,11 @@ class GridWorld:
                 return self._pick(agent_id, target)
             elif kind == "PUT":
                 return self._put(agent_id, target)
+
+        if action == "PLUG_IN":
+            return self._plug_in(agent_id)
+        if action == "UNPLUG":
+            return self._unplug(agent_id)    
             
         if action not in MOVES:
             raise ValueError(f"Acción desconocida: {action}")
@@ -119,7 +131,7 @@ class GridWorld:
             return True
         if not (0 <= nx < self.width and 0 <= ny < self.height):
             return False
-        if self.grid[ny][nx] != "F":
+        if self.grid[ny][nx] not in WALKABLE_CELLS:
             return False
         if (nx, ny) in self.agents.values():
             return False
@@ -145,10 +157,23 @@ class GridWorld:
         self.carrying[agent_id] = None
         return True
 
+    def _plug_in(self, agent_id):
+        charger = self.chargers.get(self.agents[agent_id])
+        if charger is None:
+            return False
+        return charger.plug_in(agent_id)
+
+    def _unplug(self, agent_id):
+        charger = self.chargers.get(self.agents[agent_id])
+        if charger is None:
+            return False
+        charger.unplug(agent_id)
+        return True
+
     # ------------------------------------------------------------------
     # Initialize world
     # ------------------------------------------------------------------
-    def load_shelves_and_carts(self):
+    def load_shelves_carts_and_chargers(self):
         for y, row in enumerate(self.grid):
             for x, cell in enumerate(row):
                 if cell == "S":
@@ -157,13 +182,18 @@ class GridWorld:
                 elif cell == "C":
                     cid = len(self.carts) + 1
                     self.carts[(x, y)] = Cart(cid, None)
+                elif cell == "B":
+                    bid = len(self.chargers) + 1
+                    self.chargers[(x, y)] = BatteryCharger(bid)
 
     # ------------------------------------------------------------------
     # Render
     # ------------------------------------------------------------------
     def _draw_static(self):
-        """Dibuja el terreno una sola vez."""
-        self._fig, self._ax = plt.subplots()
+        """Dibuja el terreno una sola vez junto al panel lateral de estado."""
+        self._fig, (self._ax, self._info_ax) = plt.subplots(
+            1, 2, figsize=(13, 6.5), gridspec_kw={"width_ratios": [1.35, 1]}
+        )
         for y, row in enumerate(self.grid):
             for x, cell in enumerate(row):
                 if cell == "N":
@@ -171,14 +201,52 @@ class GridWorld:
                 self._ax.add_patch(Rectangle((x, y), 1, 1,
                                              facecolor=COLORS[cell],
                                              edgecolor="gray", linewidth=1))
+        for (x, y), cart in self.carts.items():
+            self._ax.text(x + 0.5, y + 0.5, f"C{cart.id}", ha="center",
+                          va="center", color="white", fontsize=8, fontweight="bold")
         self._ax.set_xlim(0, self.width)
         self._ax.set_ylim(self.height, 0)   # eje y invertido: la fila 0 queda arriba
         self._ax.set_aspect("equal")
         self._ax.axis("off")
 
-    def render(self, pause=0.2):
+        self._info_ax.axis("off")
+        self._info_text = self._info_ax.text(
+            0.02, 0.98, "", va="top", ha="left",
+            fontsize=9, family="monospace", transform=self._info_ax.transAxes
+        )
+        self._fig.tight_layout()
+
+    def _format_panel_text(self, agents, managers):
+        lines = ["AGENTES", "-" * 38]
+        if agents is not None:
+            for agent in sorted(agents, key=lambda a: a.id):
+                carrying = self.carrying.get(agent.id) or "-"
+                status = " [CARGANDO]" if agent.charging else ""
+                lines.append(
+                    f"Agente {agent.id} | Bat: {agent.battery:5.1f}%{status} | Lleva: {carrying}"
+                )
+        else:
+            for aid in sorted(self.agents):
+                carrying = self.carrying.get(aid) or "-"
+                lines.append(f"Agente {aid} | Lleva: {carrying}")
+
+        if managers is not None:
+            lines += ["", "MANAGERS (PEDIDOS)", "-" * 38]
+            for manager in sorted(managers, key=lambda m: (m.cart.id, m.id)):
+                lines.append(f"Manager {manager.cart.id} {manager.id}:")
+                if manager.finished_at is not None:
+                    lines.append("  (Pedido completado)")
+                elif not manager.cart.order:
+                    lines.append("  (Sin pedido)")
+                else:
+                    for product, qty in manager.cart.order.items():
+                        done = manager.cart.content.get(product, 0)
+                        lines.append(f"  - {product}: {done}/{qty}")
+        return "\n".join(lines)
+
+    def render(self, pause=0.2, agents=None, managers=None):
         """
-        Redibuja solo los agentes sobre la misma ventana.
+        Redibuja los agentes y el panel lateral de estado sobre la misma ventana.
         Llama a render() en cada tick; al terminar la simulación usa plt.show()
         para mantener la ventana abierta.
         """
@@ -198,5 +266,6 @@ class GridWorld:
             self._ax.add_patch(circle)
             self._agent_artists += [circle, label]
 
+        self._info_text.set_text(self._format_panel_text(agents, managers))
         self._fig.canvas.draw_idle()
         plt.pause(pause)

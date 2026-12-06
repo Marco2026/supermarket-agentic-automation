@@ -88,6 +88,12 @@ class Manager:
             elif kind == "FAIL":
                 self.tasks[msg["task_id"]].update(state="open", agent=None)
                 event = True
+            elif kind == "LEAVE":
+                self.team.discard(msg["from"])
+                for task in self.tasks.values():
+                    if task["state"] == "awarded" and task["agent"] == msg["from"]:
+                        task.update(state="open", agent=None)
+                event = True
         return event
 
     # ------------------------------------------------------------------

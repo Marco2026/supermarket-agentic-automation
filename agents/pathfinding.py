@@ -2,7 +2,7 @@ import heapq
 
 # Convención (x, y), igual que GridWorld.get_cell(x, y). La fila 0 está arriba.
 DIRECTIONS = [(0, -1), (0, 1), (-1, 0), (1, 0)]  # arriba, abajo, izquierda, derecha
-WALKABLE = {"F"}  # solo el suelo es transitable
+WALKABLE = {"F", "W", "B"}  # solo el suelo es transitable
 
 
 def adjacent_floor(world, target):

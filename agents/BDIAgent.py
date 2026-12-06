@@ -1,6 +1,6 @@
 from .pathfinding import astar, adjacent_floor
 import random
-from global_config import SEED
+from global_config import SEED, MESSAGE_BATTERY_COST, STEP_BATTERY_COST, PLAN_BATTERY_COST, CHARGE_RATE, LOW_BATTERY_THRESHOLD
 
 
 random.seed(SEED)
@@ -25,6 +25,7 @@ class BDIAgent:
         self.desires = desires if desires is not None else []
         self.intentions = intentions if intentions is not None else []
         self.battery = 100
+        self.charging = False
         self.blocked_ticks = 0
         self._last_action = "WAIT"
         self._source = None          # "reactive" | "deliberative"
@@ -35,8 +36,18 @@ class BDIAgent:
     def tick(self, percept):
         self.perceive(percept)
         self.social()                       # actualiza creencias sobre otros agentes
+
+        if self.charging:
+            if self.battery < 100:
+                self.battery = min(100, self.battery + CHARGE_RATE)
+            if self.battery < 100:
+                self._last_action, self._source = "WAIT", "reactive"
+                return "WAIT"
+            # Carga completa: deliberate() ejecuta UNPLUG este mismo tick
+            self.charging = False
+
         action, source = self.react(), "reactive"
-        if action is None:                       # ninguna regla reactiva se dispara
+        if action is None:                  # ninguna regla reactiva se dispara
             action, source = self.deliberate(), "deliberative"
         self._last_action, self._source = action, source
         return action
@@ -47,6 +58,7 @@ class BDIAgent:
         (siguiente celda, intención expandida...), para que react() pueda ir primero."""
         action = self._last_action
         if success and action in DELTAS:         # sé que me he movido: actualizo mi posición
+            self.battery -= STEP_BATTERY_COST
             x, y = self.beliefs["position"]
             dx, dy = DELTAS[action]
             self.beliefs["position"] = (x + dx, y + dy)
@@ -58,11 +70,17 @@ class BDIAgent:
                     self.blocked_ticks = 0
                 else:
                     self._register_block()
+            elif action in ("PLUG_IN", "UNPLUG"):
+                if success:
+                    self.intentions.pop(0)
+                    self.charging = (action == "PLUG_IN")
+                else:
+                    self._abandon(f"{action} ha fallado")
             elif isinstance(action, tuple):      # ("PICK", pos) / ("PUT", pos)
                 if success:
                     done = self.intentions.pop(0)
                     if self.network is not None and done.get("task_id") is not None:
-                        self.network.send({"type": "DONE", "from": self.id,
+                        self._send({"type": "DONE", "from": self.id,
                                            "to": done["target"], "task_id": done["task_id"]})
                 else:
                     self._abandon(f"{action} ha fallado")
@@ -70,13 +88,7 @@ class BDIAgent:
             if self.intentions and self.intentions[0]["type"] == "GO_TO":
                 self.intentions[0]["path"] = None
 
-        self.update_intentions()                 # prepara el siguiente tick
-
-    def prime(self, percept):
-        """Prepara el primer tick (posición inicial y primer plan). Llamar una vez
-        al crear el agente, y también al darle trabajo estando ocioso."""
-        self.perceive(percept)
-        self.update_intentions()
+        self.update_intentions(adopt=False)                 # prepara el siguiente tick
 
     def done(self):
         return not self.intentions and not self.desires
@@ -93,10 +105,25 @@ class BDIAgent:
     # Capa reactiva:
     # ------------------------------------------------------------------
     def react(self):
+        """Reglas de comportamiento reactivo. Devuelve acción o None."""
+        # Regla: no moverse si la batería está agotada
+        if self.battery <= 0:
+            return "WAIT"                        # no hay batería para moverse
         # Regla: no entrar en una celda ocupada por otro agente
         if self._next_cell() in self.beliefs["others"].values():
             self._register_block()
             return "WAIT"                        # la intención se conserva
+        # Regla: si la batería está baja y no se lleva un objeto en la mano, ir a la estación de recarga
+        if (not self.intentions
+            and self.battery < LOW_BATTERY_THRESHOLD
+            and self.beliefs["carrying"] is None):
+            
+            self.desires.insert(0, {"type": "CHARGE"})  # prioridad máxima
+
+            if self.team is not None:
+                if self.network is not None:
+                    self._send({"type": "LEAVE", "from": self.id, "to": self.team})
+                self.team = None
         return None
 
     def _next_cell(self):
@@ -115,25 +142,28 @@ class BDIAgent:
     def _replan(self):
         """Bloqueo persistente: nueva ruta evitando a los demás agentes."""
         current = self.intentions[0]
-        world = self.beliefs["world"]
+        target = current["target"]
+        exact = current.get("exact", False)
         blocked = set(self.beliefs["others"].values())
-        path = astar(world, self.beliefs["position"],
-                     adjacent_floor(world, current["target"]), blocked=blocked)
+        path = self._plan_path(target, blocked=blocked, exact=exact)
         if path is not None:
+            # si no hay ruta alternativa, sigue esperando
             current["path"] = path
             self.blocked_ticks = 0
-        # si no hay ruta alternativa, sigue esperando
+        elif exact and target in blocked:
+            # Otro agente ocupó ese cargador antes de llegar: reelegir otro
+            self.intentions[0:3] = [{"type": "CHARGE"}]
 
     # ------------------------------------------------------------------
     # Capa deliberativa
     # ------------------------------------------------------------------
-    def update_intentions(self):
+    def update_intentions(self, adopt=True):
         """Adopta deseos, expande FETCH, planifica rutas y descarta intenciones
         cumplidas. Al terminar, intentions[0] es una intención lista para actuar
         (GO_TO con ruta no vacía, PICK o PUT), o no queda ninguna."""
         while True:
             if not self.intentions:
-                if not self.desires:
+                if not adopt or not self.desires:
                     return
                 self._adopt(self.desires.pop(0))     # deseo -> intenciones
                 continue
@@ -144,9 +174,18 @@ class BDIAgent:
             if kind == "FETCH":                      # se expande al llegar su turno
                 self.intentions[0:1] = self._expand_fetch(current)
 
+            elif kind == "CHARGE":
+                expanded = self._expand_charge()
+                if expanded is None:
+                    return  # todos los cargadores ocupados: esperar al siguiente tick
+                self.intentions[0:1] = expanded
+
             elif kind == "GO_TO":
                 if current["path"] is None:          # ruta perezosa: desde donde estoy
-                    current["path"] = self._plan_path(current["target"])
+                    current["path"] = self._plan_path(
+                        current["target"],
+                        exact=current.get("exact", False)
+                    )
                     if current["path"] is None:
                         self._abandon(f"no hay ruta a {current['target']}")
                         continue
@@ -155,7 +194,7 @@ class BDIAgent:
                     continue
                 return
 
-            elif kind in ("PICK", "PUT"):
+            elif kind in ("PICK", "PUT", "PLUG_IN", "UNPLUG"):
                 return
 
             else:
@@ -163,7 +202,7 @@ class BDIAgent:
 
     def deliberate(self):
         """Acción que propone la intención actual."""
-        self.update_intentions()                     # normalmente no hace nada (ya está listo)
+        self.update_intentions(adopt=True)
         if not self.intentions:
             return "WAIT"
         current = self.intentions[0]
@@ -171,6 +210,8 @@ class BDIAgent:
             x, y = self.beliefs["position"]
             nx, ny = current["path"][0]
             return NAMES[(nx - x, ny - y)]
+        if current["type"] in ("PLUG_IN", "UNPLUG", "CHARGE"):
+            return "WAIT" if current["type"] == "CHARGE" else current["type"]
         return (current["type"], current["target"])  # PICK / PUT
 
     def _adopt(self, desire):
@@ -181,8 +222,31 @@ class BDIAgent:
             # una intención FETCH por cada unidad pedida (capacidad 1)
             self.intentions += [{"type": "FETCH", "product": p, "cart": desire["cart"]}
                                 for p, qty in desire["order"].items() for _ in range(qty)]
+        elif kind == "CHARGE":
+            self.intentions.append({"type": "CHARGE"})
         else:
             raise ValueError(f"Deseo desconocido: {desire}")
+
+    def _expand_charge(self):
+        """Elige el cargador libre más cercano y planifica ida, enchufe, carga y desenchufe."""
+        world = self.beliefs["world"]
+        occupied = set(self.beliefs["others"].values())
+        free_chargers = [pos for pos in world.chargers if pos not in occupied]
+        if not free_chargers:
+            return None
+
+        self.battery -= PLAN_BATTERY_COST
+        pos = self.beliefs["position"]
+        path = astar(world, pos, free_chargers)
+        if path is None:
+            return None
+
+        target = path[-1] if path else pos  # si path == [], ya está encima del cargador
+        return [
+            {"type": "GO_TO", "target": target, "exact": True, "path": path},
+            {"type": "PLUG_IN"},
+            {"type": "UNPLUG"},
+        ]
 
     def _expand_fetch(self, fetch):
         """FETCH(producto) -> ir a la estantería, coger, ir al carro, depositar."""
@@ -196,19 +260,28 @@ class BDIAgent:
                 {"type": "GO_TO", "target": cart, "path": None},
                 {"type": "PUT", "target": cart, "task_id": fetch.get("task_id")}]
 
-    def _plan_path(self, target):
-        world = self.beliefs["world"]
-        return astar(world, self.beliefs["position"], adjacent_floor(world, target))
-
     def _abandon(self, reason):
         print(f"[agente {self.id}] plan abandonado: {reason}")
         if self.network is not None:                 # avisa a los managers de las tareas perdidas
             for i in self.intentions:
                 if i["type"] in ("FETCH", "PUT") and i.get("task_id") is not None:
                     cart = i["cart"] if i["type"] == "FETCH" else i["target"]
-                    self.network.send({"type": "FAIL", "from": self.id, "to": cart,
+                    self._send({"type": "FAIL", "from": self.id, "to": cart,
                                    "task_id": i["task_id"]})
         self.intentions.clear()
+
+    def _plan_path(self, target, blocked=frozenset(), exact=False):
+        self.battery -= PLAN_BATTERY_COST
+        world = self.beliefs["world"]
+        goals = [target] if exact else adjacent_floor(world, target)
+        return astar(world, self.beliefs["position"], goals, blocked=blocked)
+
+    def _path_cost(self, target):
+        """Pasos hasta una celda de suelo adyacente a target (None si no hay ruta)."""
+        if target is None:
+            return None
+        path = self._plan_path(target)
+        return None if path is None else len(path)
 
     # ------------------------------------------------------------------
     # Capa social
@@ -229,17 +302,27 @@ class BDIAgent:
             elif m["type"] == "ACCEPT":
                 self.intentions.append({"type": "FETCH", "product": m["product"],
                                         "cart": m["from"], "task_id": m["task_id"]})
-        self.update_intentions()                         # tocar intenciones => plan listo
+        self.update_intentions(adopt=False)              # tocar intenciones => plan listo
+
+    def _send(self, msg):
+        self.battery -= MESSAGE_BATTERY_COST
+        self.network.send(msg)
 
     def _is_free(self):
-        return self.team is None and self.done() and self.beliefs["carrying"] is None
+        return (
+            self.team is None
+            and self.done()
+            and self.beliefs["carrying"] is None
+            and self.battery >= LOW_BATTERY_THRESHOLD
+            and not self.charging
+        )
 
     def _offer(self, recruit):
         """Nivel 1: respondo al reclutamiento si estoy libre (coste = pasos al carro)."""
         cost = self._path_cost(recruit["from"]) if self._is_free() else None
         if cost is not None:
             self._offers[recruit["from"]] = cost
-            self.network.send({"type": "OFFER", "from": self.id, "to": recruit["from"], "cost": cost})
+            self._send({"type": "OFFER", "from": self.id, "to": recruit["from"], "cost": cost})
 
     def _resolve_enrollments(self, enrolls):
         """Si varios managers me reclutan a la vez, elijo el más cercano y rechazo al resto."""
@@ -252,11 +335,15 @@ class BDIAgent:
             self.team = chosen["from"]
         for m in enrolls:
             if m is not chosen:
-                self.network.send({"type": "DECLINE", "from": self.id, "to": m["from"]})
+                self._send({"type": "DECLINE", "from": self.id, "to": m["from"]})
 
     def _bid(self, cfp):
         """Nivel 2: solo puja el equipo del manager, y solo si no tiene tarea."""
-        if cfp["from"] != self.team or not self.done() or self.beliefs["carrying"] is not None:
+        if (cfp["from"] != self.team
+                or not self.done() 
+                or self.beliefs["carrying"] is not None
+                or self.battery < LOW_BATTERY_THRESHOLD
+                or self.charging):
             return
         bids = {}
         for task_id, product in cfp["tasks"].items():
@@ -264,12 +351,4 @@ class BDIAgent:
             if cost is not None:
                 bids[task_id] = cost
         if bids:
-            self.network.send({"type": "PROPOSE", "from": self.id, "to": cfp["from"], "bids": bids})
-
-    def _path_cost(self, target):
-        """Pasos hasta una celda de suelo adyacente a target (None si no hay ruta)."""
-        if target is None:
-            return None
-        world = self.beliefs["world"]
-        path = astar(world, self.beliefs["position"], adjacent_floor(world, target))
-        return None if path is None else len(path)
+            self._send({"type": "PROPOSE", "from": self.id, "to": cfp["from"], "bids": bids})

@@ -10,10 +10,10 @@ from communication.Network import Network
 random.seed(SEED)
 
 LAYOUT = """
-WWBWBWWWWWWWWWWWNNNN
 WBWBWBWWWWWWWWWWNNNN
-WWBWBWWWWWWWWWWWNNNN
+WWWWWWWWWWWWWWWWNNNN
 WBWBWBWWWWWWWWWWNNNN
+WWWWWWWWWWWWWWWWNNNN
 NNNNNNNNNFFNNNNNNNNN
 SFFFFFFFFFFFFFFFFFFS
 SFFFFFFFFFFFFFFFFFFS
@@ -65,15 +65,32 @@ order_3 = {"Product 1": 1, "Product 3": 1, "Product 5": 1}
 order_4 = {"Product 4": 1, "Product 6": 1, "Product 8": 1, "Product 10": 1}
 order_5 = {"Product 11": 1, "Product 12": 1, "Product 13": 1, "Product 14": 1}
 order_6 = {"Product 16": 1, "Product 17": 1, "Product 18": 1, "Product 19": 1}
+order_7 = {"Product 1": 2, "Product 2": 2, "Product 7": 2, "Product 15": 2}
+order_8 = {"Product 3": 2, "Product 4": 2, "Product 9": 2, "Product 18": 2}
+order_9 = {"Product 5": 2, "Product 6": 2, "Product 12": 2, "Product 20": 2}
+order_10 = {"Product 1": 2, "Product 8": 2, "Product 11": 2, "Product 14": 2, "Product 19": 2}
+order_11 = {"Product 2": 2, "Product 10": 2, "Product 13": 2, "Product 16": 2, "Product 17": 2}
+order_12 = {"Product 3": 2, "Product 5": 2, "Product 12": 2, "Product 25": 2}
+order_13 = {"Product 4": 2, "Product 7": 2, "Product 15": 2, "Product 30": 2}
+order_14 = {"Product 6": 2, "Product 9": 2, "Product 18": 2, "Product 40": 2}
+order_15 = {"Product 8": 2, "Product 11": 2, "Product 20": 2, "Product 50": 2}
+order_16 = {"Product 10": 2, "Product 14": 2, "Product 17": 2, "Product 60": 2}
+order_17 = {"Product 1": 2, "Product 3": 2, "Product 5": 2, "Product 7": 2, "Product 9": 2}
+order_18 = {"Product 2": 2, "Product 4": 2, "Product 6": 2, "Product 8": 2, "Product 10": 2}
+order_19 = {"Product 11": 2, "Product 12": 2, "Product 13": 2, "Product 14": 2, "Product 15": 2}
+order_20 = {"Product 16": 2, "Product 17": 2, "Product 18": 2, "Product 19": 2, "Product 20": 2}
 
-orders = [order_1, order_2, order_3, order_4, order_5, order_6]
+orders = [order_1, order_2, order_3, order_4, order_5,
+          order_6, order_7, order_8, order_9, order_10,
+          order_11, order_12, order_13, order_14, order_15,
+          order_16, order_17, order_18, order_19, order_20]
 
 manager_1.assign_order(orders.pop(0))
 manager_2.assign_order(orders.pop(0))
 manager_3.assign_order(orders.pop(0))
 manager_4.assign_order(orders.pop(0))
 
-for _ in range(1000):
+for _ in range(10000):
     random.shuffle(agents)      # movimiento aleatorio tiende a ser como si fueran simultáneos
     random.shuffle(managers)
     for agent in agents:
@@ -86,7 +103,8 @@ for _ in range(1000):
             if len(orders) > 0:
                 manager.assign_order(orders.pop(0))
     network.deliver()            # entrega los mensajes enviados durante este tick
-    world.render()
+    world.render(pause=0.01, agents=agents, managers=managers)
     if all(m.finished_at is not None for m in managers):
+        print(f"Battery levels: {', '.join(str(a.battery) for a in agents)}")
         break
 plt.show()
