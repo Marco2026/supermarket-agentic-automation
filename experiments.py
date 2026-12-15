@@ -10,10 +10,10 @@ from communication.Network import Network
 random.seed(SEED)
 
 LAYOUT = """
-WBWBWBWWWWWWWWWWNNNN
-WWWWWWWWWWWWWWWWNNNN
-WBWBWBWWWWWWWWWWNNNN
-WWWWWWWWWWWWWWWWNNNN
+WBWBWBWWWWWRRRRNNNNN
+WWWWWWWWWWWWWWWRNNNN
+WBWBWBWWWWWWWWWRNNNN
+WWWWWWWWWWWRRRRNNNNN
 NNNNNNNNNFFNNNNNNNNN
 SFFFFFFFFFFFFFFFFFFS
 SFFFFFFFFFFFFFFFFFFS
@@ -34,7 +34,8 @@ FFFFFFFFFFFFFFFFFFFF
 
 world = GridWorld(LAYOUT, agent_starts={1: (19, 19), 2: (19, 18), 3: (19, 17)})
 
-locations = {shelf.product: pos for pos, shelf in world.shelves.items()}
+shelves_locations = {shelf.product: pos for pos, shelf in world.shelves.items()}
+racks_locations = {prod: pos for pos, rack in world.racks.items() for prod in rack.products}
 
 cart_1_pos = (3, 18)
 cart_2_pos = (7, 18)
@@ -43,12 +44,12 @@ cart_4_pos = (16, 18)
 
 network = Network()
 
-agent_1 = BDIAgent(1, {"world": world, "position": None, "others": {}, "carrying": None,
-                     "product_locations": locations}, desires=[], network=network)
-agent_2 = BDIAgent(2, {"world": world, "position": None, "others": {}, "carrying": None,
-                     "product_locations": locations}, desires=[], network=network)
-agent_3 = BDIAgent(3, {"world": world, "position": None, "others": {}, "carrying": None,
-                     "product_locations": locations}, desires=[], network=network)
+agent_1 = BDIAgent(1, {"world": world, "position": None, "others": {}, "carrying": None, "shelf_product_locations": shelves_locations,
+                       "rack_product_locations": racks_locations}, desires=[], network=network)
+agent_2 = BDIAgent(2, {"world": world, "position": None, "others": {}, "carrying": None, "shelf_product_locations": shelves_locations,
+                       "rack_product_locations": racks_locations}, desires=[], network=network)
+agent_3 = BDIAgent(3, {"world": world, "position": None, "others": {}, "carrying": None, "shelf_product_locations": shelves_locations,
+                       "rack_product_locations": racks_locations}, desires=[], network=network)
 
 agents = [agent_1, agent_2, agent_3]
 

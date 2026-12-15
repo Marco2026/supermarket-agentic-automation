@@ -1,6 +1,6 @@
 from .pathfinding import astar, adjacent_floor
 import random
-from global_config import SEED, MESSAGE_BATTERY_COST, STEP_BATTERY_COST, PLAN_BATTERY_COST, CHARGE_RATE, LOW_BATTERY_THRESHOLD
+from global_config import SEED, MESSAGE_BATTERY_COST, STEP_BATTERY_COST, PLAN_BATTERY_COST, CHARGE_RATE, LOW_BATTERY_THRESHOLD, MAX_BLOCKED_TICKS, IDLE_RESTOCK_THRESHOLD, IDLE_TICKS_RESTOCK_THRESHOLD
 
 
 random.seed(SEED)
@@ -10,7 +10,6 @@ NAMES = {v: k for k, v in DELTAS.items()}
 
 
 class BDIAgent:
-    MAX_BLOCKED_TICKS = 3   # ticks esperando antes de replanificar
 
     def __init__(self, agent_id, beliefs, desires=None, intentions=None, network=None):
         self.id = agent_id
@@ -20,13 +19,14 @@ class BDIAgent:
         if network is not None:
             network.register(agent_id)
         # beliefs: {"world": ..., "position": None, "others": {}, "carrying": None,
-        #           "product_locations": {producto: (x, y)}}
+        #           "shelf_product_locations": {producto: (x, y)}, "rack_product_locations": {[producto_1, producto_2, ...]: (x, y)}}
         self.beliefs = beliefs
         self.desires = desires if desires is not None else []
         self.intentions = intentions if intentions is not None else []
         self.battery = 100
         self.charging = False
         self.blocked_ticks = 0
+        self.idle_ticks = 0
         self._last_action = "WAIT"
         self._source = None          # "reactive" | "deliberative"
 
@@ -76,14 +76,27 @@ class BDIAgent:
                     self.charging = (action == "PLUG_IN")
                 else:
                     self._abandon(f"{action} ha fallado")
-            elif isinstance(action, tuple):      # ("PICK", pos) / ("PUT", pos)
+            elif isinstance(action, tuple):      # ("PICK_SHELF", pos) / ("PICK_RACK", pos) / ("PUT", pos) / ("RESTOCK", pos)
                 if success:
                     done = self.intentions.pop(0)
                     if self.network is not None and done.get("task_id") is not None:
                         self._send({"type": "DONE", "from": self.id,
                                            "to": done["target"], "task_id": done["task_id"]})
                 else:
-                    self._abandon(f"{action} ha fallado")
+                    kind, pos = action
+                    if kind == "PICK_SHELF":
+                        shelf = self.beliefs["world"].shelves.get(pos)
+                        if shelf is not None and not shelf.has_stock():
+                            print(f"[agente {self.id}] {shelf.product} agotado -> reponiendo antes de recoger")
+                            self.intentions.insert(0, {
+                                "type": "RESTOCK_SHELF",
+                                "target": shelf.product,
+                                "amount": 10
+                            })
+                        else:
+                            self._abandon(f"{action} ha fallado")
+                    else:
+                        self._abandon(f"{action} ha fallado")
         elif success and action in DELTAS:       # me movió la reactiva: la ruta ya no vale
             if self.intentions and self.intentions[0]["type"] == "GO_TO":
                 self.intentions[0]["path"] = None
@@ -113,17 +126,43 @@ class BDIAgent:
         if self._next_cell() in self.beliefs["others"].values():
             self._register_block()
             return "WAIT"                        # la intención se conserva
-        # Regla: si la batería está baja y no se lleva un objeto en la mano, ir a la estación de recarga
-        if (not self.intentions
+        
+        # Regla: si la batería está baja y no lleva un objeto en la mano, ir a la estación de recarga
+        # Si está entre dos reposiciones, abandona la misión (avisando al manager si tenía pedido) y va a cargar
+        is_between_restocks = (
+            bool(self.intentions)
+            and self.intentions[0]["type"] == "RESTOCK_SHELF"
+        )
+        if ((not self.intentions or is_between_restocks)
             and self.battery < LOW_BATTERY_THRESHOLD
             and self.beliefs["carrying"] is None):
             
-            self.desires.insert(0, {"type": "CHARGE"})  # prioridad máxima
+            if is_between_restocks:
+                self._abandon("batería baja durante reposición") # Envía FAIL si tenía pedido y limpia intentions
 
+            self.desires.insert(0, {"type": "CHARGE"})
             if self.team is not None:
                 if self.network is not None:
                     self._send({"type": "LEAVE", "from": self.id, "to": self.team})
                 self.team = None
+            return None
+
+        # Regla: si está completamente libre y ve una estantería baja de stock la repone
+        if self._is_free() and not self.intentions and not self.desires:
+            self.idle_ticks += 1
+        else:
+            self.idle_ticks = 0
+        
+        if (self.idle_ticks >= IDLE_TICKS_RESTOCK_THRESHOLD):
+            world = self.beliefs["world"]
+            for shelf in world.shelves.values():
+                if shelf.quantity is not None and shelf.quantity <= IDLE_RESTOCK_THRESHOLD:
+                    self.desires.append({
+                        "type": "RESTOCK_SHELF",
+                        "product": shelf.product,
+                        "target_stock": 10
+                    })
+                    break # Atiende una estantería a la vez
         return None
 
     def _next_cell(self):
@@ -136,7 +175,7 @@ class BDIAgent:
         self.blocked_ticks += 1
         move_prob = 0.3
         rng = random.random()
-        if self.blocked_ticks >= self.MAX_BLOCKED_TICKS or rng < move_prob:
+        if self.blocked_ticks >= MAX_BLOCKED_TICKS or rng < move_prob:
             self._replan()
 
     def _replan(self):
@@ -160,7 +199,7 @@ class BDIAgent:
     def update_intentions(self, adopt=True):
         """Adopta deseos, expande FETCH, planifica rutas y descarta intenciones
         cumplidas. Al terminar, intentions[0] es una intención lista para actuar
-        (GO_TO con ruta no vacía, PICK o PUT), o no queda ninguna."""
+        (GO_TO con ruta no vacía, PICK_SHELF, PICK_RACK, PUT o RESTOCK), o no queda ninguna."""
         while True:
             if not self.intentions:
                 if not adopt or not self.desires:
@@ -194,7 +233,31 @@ class BDIAgent:
                     continue
                 return
 
-            elif kind in ("PICK", "PUT", "PLUG_IN", "UNPLUG"):
+            elif kind == "RESTOCK_SHELF":
+                shelf_pos = self.beliefs["shelf_product_locations"].get(current["target"])
+                shelf = self.beliefs["world"].shelves.get(shelf_pos)
+                
+                # Si ya llegó al objetivo (ej. 10) o no existe, termina la misión
+                if shelf is None or shelf.quantity >= current["amount"]:
+                    self.intentions.pop(0)
+                    continue
+                
+                # Planifica solo 1 viaje (ida al rack -> coger -> ida a estantería -> dejar)
+                # Mantiene RESTOCK_SHELF en intentions[4] para evaluar la siguiente unidad al terminar
+                rack_pos = self.beliefs["rack_product_locations"].get(current["target"])
+                if rack_pos is None:
+                    self._abandon(f"no hay rack con {current['target']}")
+                    continue
+
+                unit_plan = [
+                    {"type": "GO_TO", "target": rack_pos, "path": None},
+                    {"type": "PICK_RACK", "target": (rack_pos, current["target"])},
+                    {"type": "GO_TO", "target": shelf_pos, "path": None},
+                    {"type": "RESTOCK", "target": shelf_pos}
+                ]
+                self.intentions[0:0] = unit_plan # Inserta el viaje ANTES de RESTOCK_SHELF
+
+            elif kind in ("PICK_SHELF", "PICK_RACK", "PUT", "RESTOCK", "PLUG_IN", "UNPLUG"):
                 return
 
             else:
@@ -212,7 +275,7 @@ class BDIAgent:
             return NAMES[(nx - x, ny - y)]
         if current["type"] in ("PLUG_IN", "UNPLUG", "CHARGE"):
             return "WAIT" if current["type"] == "CHARGE" else current["type"]
-        return (current["type"], current["target"])  # PICK / PUT
+        return (current["type"], current["target"])  # PICK_SHELF / PICK_RACK / PUT / RESTOCK
 
     def _adopt(self, desire):
         kind = desire["type"]
@@ -224,6 +287,8 @@ class BDIAgent:
                                 for p, qty in desire["order"].items() for _ in range(qty)]
         elif kind == "CHARGE":
             self.intentions.append({"type": "CHARGE"})
+        elif kind == "RESTOCK_SHELF":
+            self.intentions.append({"type": "RESTOCK_SHELF", "target": desire["product"], "amount": desire["target_stock"]})
         else:
             raise ValueError(f"Deseo desconocido: {desire}")
 
@@ -250,13 +315,13 @@ class BDIAgent:
 
     def _expand_fetch(self, fetch):
         """FETCH(producto) -> ir a la estantería, coger, ir al carro, depositar."""
-        shelf = self.beliefs["product_locations"].get(fetch["product"])
+        shelf = self.beliefs["shelf_product_locations"].get(fetch["product"])
         if shelf is None:
             self._abandon(f"no hay estantería con {fetch['product']}")
             return []
         cart = fetch["cart"]
         return [{"type": "GO_TO", "target": shelf, "path": None},
-                {"type": "PICK", "target": shelf},
+                {"type": "PICK_SHELF", "target": shelf},
                 {"type": "GO_TO", "target": cart, "path": None},
                 {"type": "PUT", "target": cart, "task_id": fetch.get("task_id")}]
 
@@ -347,7 +412,7 @@ class BDIAgent:
             return
         bids = {}
         for task_id, product in cfp["tasks"].items():
-            cost = self._path_cost(self.beliefs["product_locations"].get(product))
+            cost = self._path_cost(self.beliefs["shelf_product_locations"].get(product))
             if cost is not None:
                 bids[task_id] = cost
         if bids:

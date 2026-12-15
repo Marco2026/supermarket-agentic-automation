@@ -1,11 +1,17 @@
 import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle, Circle
+import random
+
+from .Rack import Rack
 from .Shelf import Shelf
 from .Cart import Cart
 from .BatteryCharger import BatteryCharger
+from global_config import SEED, MAX_STOCK_PER_SHELF
 
-COLORS = {"F": "snow", "S": "sienna", "C": "cornflowerblue", "W": "darkgrey", "B": "greenyellow"}
-VALID_CELLS = set("FSCWBN")
+random.seed(SEED)  # Para reproducibilidad de la distribución de productos en estanterías y racks
+
+COLORS = {"F": "snow", "S": "sienna", "C": "cornflowerblue", "W": "lightgray", "B": "greenyellow", "R": "dimgray"}
+VALID_CELLS = set("FSCWBRN")
 WALKABLE_CELLS = set("FWB")
 
 # Acciones de movimiento: (dx, dy). La fila 0 está arriba.
@@ -41,7 +47,8 @@ class GridWorld:
         self.shelves = {}
         self.carts = {}
         self.chargers = {}
-        self.load_shelves_carts_and_chargers()
+        self.racks = {}
+        self.load_shelves_carts_chargers_and_racks()
 
         self._fig = None                 # figura de matplotlib (se crea al hacer render)
         self._ax = None
@@ -110,10 +117,14 @@ class GridWorld:
         """
         if isinstance(action, tuple):
             kind, target = action
-            if kind == "PICK":
-                return self._pick(agent_id, target)
+            if kind == "PICK_SHELF":
+                return self._pick_shelf(agent_id, target)
+            elif kind == "PICK_RACK":
+                return self._pick_rack(agent_id, target[0], target[1])  # target = (pos, product)
             elif kind == "PUT":
                 return self._put(agent_id, target)
+            elif kind == "RESTOCK":
+                return self._restock(agent_id, target)
 
         if action == "PLUG_IN":
             return self._plug_in(agent_id)
@@ -139,7 +150,7 @@ class GridWorld:
         self.agents[agent_id] = (nx, ny)
         return True
 
-    def _pick(self, agent_id, target):
+    def _pick_shelf(self, agent_id, target):
         shelf = self.shelves.get(target)
         if shelf is None or self.carrying[agent_id] is not None \
                 or not self._adjacent(agent_id, target):
@@ -147,6 +158,15 @@ class GridWorld:
         product = shelf.pick()
         self.carrying[agent_id] = product
         return product is not None
+
+    def _pick_rack(self, agent_id, target_pos, product):
+        rack = self.racks.get(target_pos)
+        if rack is None or self.carrying[agent_id] is not None \
+                or not self._adjacent(agent_id, target_pos):
+            return False
+        picked = rack.pick(product)
+        self.carrying[agent_id] = picked
+        return picked is not None
 
     def _put(self, agent_id, target):
         cart, product = self.carts.get(target), self.carrying[agent_id]
@@ -156,6 +176,18 @@ class GridWorld:
             return False
         self.carrying[agent_id] = None
         return True
+
+    def _restock(self, agent_id, target_pos):
+        shelf = self.shelves.get(target_pos)
+        product = self.carrying[agent_id]
+        if shelf is None or product is None or shelf.product != product \
+                or not self._adjacent(agent_id, target_pos):
+            return False
+        added = shelf.restock(1)
+        if added > 0:
+            self.carrying[agent_id] = None
+            return True
+        return False
 
     def _plug_in(self, agent_id):
         charger = self.chargers.get(self.agents[agent_id])
@@ -173,18 +205,40 @@ class GridWorld:
     # ------------------------------------------------------------------
     # Initialize world
     # ------------------------------------------------------------------
-    def load_shelves_carts_and_chargers(self):
+    def load_shelves_carts_chargers_and_racks(self):
+        products = list()
         for y, row in enumerate(self.grid):
             for x, cell in enumerate(row):
                 if cell == "S":
                     sid = len(self.shelves) + 1
-                    self.shelves[(x, y)] = Shelf(sid, f"Product {sid}")
+                    product = f"Product {sid}"
+                    product_quantity = random.randint(0, MAX_STOCK_PER_SHELF) # Distribución uniforme de 0 a MAX_STOCK_PER_SHELF unidades por estantería
+                    self.shelves[(x, y)] = Shelf(sid, product, product_quantity)
+                    products.append(product)
                 elif cell == "C":
                     cid = len(self.carts) + 1
                     self.carts[(x, y)] = Cart(cid, None)
                 elif cell == "B":
                     bid = len(self.chargers) + 1
                     self.chargers[(x, y)] = BatteryCharger(bid)
+                elif cell == "R":
+                    rid = len(self.racks) + 1
+                    self.racks[(x, y)] = Rack(rid, [])
+        self._distribute_products_to_racks(products)
+
+    def _distribute_products_to_racks(self, products):
+        """Distribuye los productos entre los racks de forma equilibrada."""
+        if not self.racks:
+            return
+        num_racks = len(self.racks)
+        base, remainder = divmod(len(products), num_racks)
+        start_index = 0
+        for i, rack in enumerate(self.racks.values()):
+            rack_size = base + (1 if i < remainder else 0)
+            end_index = start_index + rack_size
+            rack_products = products[start_index:end_index]
+            rack.assign_products(rack_products)
+            start_index = end_index
 
     # ------------------------------------------------------------------
     # Render
