@@ -106,6 +106,5 @@ for _ in range(10000):
     network.deliver()            # entrega los mensajes enviados durante este tick
     world.render(pause=0.01, agents=agents, managers=managers)
     if all(m.finished_at is not None for m in managers):
-        print(f"Battery levels: {', '.join(str(a.battery) for a in agents)}")
         break
 plt.show()

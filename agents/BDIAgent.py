@@ -19,7 +19,7 @@ class BDIAgent:
         if network is not None:
             network.register(agent_id)
         # beliefs: {"world": ..., "position": None, "others": {}, "carrying": None,
-        #           "shelf_product_locations": {producto: (x, y)}, "rack_product_locations": {[producto_1, producto_2, ...]: (x, y)}}
+        #           "shelf_product_locations": {producto: (x, y)}, "rack_product_locations": {producto: (x, y)}}
         self.beliefs = beliefs
         self.desires = desires if desires is not None else []
         self.intentions = intentions if intentions is not None else []
@@ -128,19 +128,22 @@ class BDIAgent:
             return "WAIT"                        # la intención se conserva
         
         # Regla: si la batería está baja y no lleva un objeto en la mano, ir a la estación de recarga
-        # Si está entre dos reposiciones, abandona la misión (avisando al manager si tenía pedido) y va a cargar
+        # Si está en medio de una reposición (sin producto en mano), abandona la misión y va a cargar
+        has_restock = any(i["type"] == "RESTOCK_SHELF" for i in self.intentions)
         is_between_restocks = (
-            bool(self.intentions)
-            and self.intentions[0]["type"] == "RESTOCK_SHELF"
+            has_restock
+            and self.beliefs["carrying"] is None
+            and self.intentions[0]["type"] in ("RESTOCK_SHELF", "GO_TO", "PICK_RACK")
         )
         if ((not self.intentions or is_between_restocks)
             and self.battery < LOW_BATTERY_THRESHOLD
             and self.beliefs["carrying"] is None):
             
             if is_between_restocks:
-                self._abandon("batería baja durante reposición") # Envía FAIL si tenía pedido y limpia intentions
+                self._abandon("batería baja durante reposición")
 
             self.desires.insert(0, {"type": "CHARGE"})
+            self.idle_ticks = 0
             if self.team is not None:
                 if self.network is not None:
                     self._send({"type": "LEAVE", "from": self.id, "to": self.team})
@@ -153,7 +156,7 @@ class BDIAgent:
         else:
             self.idle_ticks = 0
         
-        if (self.idle_ticks >= IDLE_TICKS_RESTOCK_THRESHOLD):
+        if self.idle_ticks >= IDLE_TICKS_RESTOCK_THRESHOLD:
             world = self.beliefs["world"]
             for shelf in world.shelves.values():
                 if shelf.quantity is not None and shelf.quantity <= IDLE_RESTOCK_THRESHOLD:
@@ -162,6 +165,7 @@ class BDIAgent:
                         "product": shelf.product,
                         "target_stock": 10
                     })
+                    self.idle_ticks = 0
                     break # Atiende una estantería a la vez
         return None
 
