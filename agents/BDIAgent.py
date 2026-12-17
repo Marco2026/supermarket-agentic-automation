@@ -1,17 +1,19 @@
+from experiments.StatsCollector import Observable
+
 from .pathfinding import astar, adjacent_floor
 import random
-from global_config import SEED, MESSAGE_BATTERY_COST, STEP_BATTERY_COST, PLAN_BATTERY_COST, CHARGE_RATE, LOW_BATTERY_THRESHOLD, MAX_BLOCKED_TICKS, IDLE_RESTOCK_THRESHOLD, IDLE_TICKS_RESTOCK_THRESHOLD
+from global_config import MESSAGE_BATTERY_COST, STEP_BATTERY_COST, PLAN_BATTERY_COST, CHARGE_RATE, LOW_BATTERY_THRESHOLD, MAX_BLOCKED_TICKS, IDLE_RESTOCK_THRESHOLD, IDLE_TICKS_RESTOCK_THRESHOLD
 
-
-random.seed(SEED)
 
 DELTAS = {"UP": (0, -1), "DOWN": (0, 1), "LEFT": (-1, 0), "RIGHT": (1, 0)}
 NAMES = {v: k for k, v in DELTAS.items()}
 
 
-class BDIAgent:
+
+class BDIAgent(Observable):
 
     def __init__(self, agent_id, beliefs, desires=None, intentions=None, network=None):
+        super().__init__()
         self.id = agent_id
         self.network = network
         self.team = None            # manager al que pertenezco
@@ -58,7 +60,7 @@ class BDIAgent:
         (siguiente celda, intención expandida...), para que react() pueda ir primero."""
         action = self._last_action
         if success and action in DELTAS:         # sé que me he movido: actualizo mi posición
-            self.battery -= STEP_BATTERY_COST
+            self._consume_battery(STEP_BATTERY_COST, "step")
             x, y = self.beliefs["position"]
             dx, dy = DELTAS[action]
             self.beliefs["position"] = (x + dx, y + dy)
@@ -87,7 +89,6 @@ class BDIAgent:
                     if kind == "PICK_SHELF":
                         shelf = self.beliefs["world"].shelves.get(pos)
                         if shelf is not None and not shelf.has_stock():
-                            print(f"[agente {self.id}] {shelf.product} agotado -> reponiendo antes de recoger")
                             self.intentions.insert(0, {
                                 "type": "RESTOCK_SHELF",
                                 "target": shelf.product,
@@ -106,6 +107,9 @@ class BDIAgent:
     def done(self):
         return not self.intentions and not self.desires
 
+    def _consume_battery(self, amount, reason):
+        self.battery -= amount
+        self.notify("BATTERY_CONSUMED", agent_id=self.id, amount=amount, reason=reason)
     # ------------------------------------------------------------------
     # Creencias
     # ------------------------------------------------------------------
@@ -181,6 +185,7 @@ class BDIAgent:
         rng = random.random()
         if self.blocked_ticks >= MAX_BLOCKED_TICKS or rng < move_prob:
             self._replan()
+        self.notify("AGENT_BLOCKED", agent_id=self.id, blocked_ticks=self.blocked_ticks)
 
     def _replan(self):
         """Bloqueo persistente: nueva ruta evitando a los demás agentes."""
@@ -304,7 +309,7 @@ class BDIAgent:
         if not free_chargers:
             return None
 
-        self.battery -= PLAN_BATTERY_COST
+        self._consume_battery(PLAN_BATTERY_COST, "plan_charge")
         pos = self.beliefs["position"]
         path = astar(world, pos, free_chargers)
         if path is None:
@@ -330,7 +335,6 @@ class BDIAgent:
                 {"type": "PUT", "target": cart, "task_id": fetch.get("task_id")}]
 
     def _abandon(self, reason):
-        print(f"[agente {self.id}] plan abandonado: {reason}")
         if self.network is not None:                 # avisa a los managers de las tareas perdidas
             for i in self.intentions:
                 if i["type"] in ("FETCH", "PUT") and i.get("task_id") is not None:
@@ -338,9 +342,10 @@ class BDIAgent:
                     self._send({"type": "FAIL", "from": self.id, "to": cart,
                                    "task_id": i["task_id"]})
         self.intentions.clear()
+        self.notify("PLAN_ABANDONED", agent_id=self.id, reason=reason)
 
     def _plan_path(self, target, blocked=frozenset(), exact=False):
-        self.battery -= PLAN_BATTERY_COST
+        self._consume_battery(PLAN_BATTERY_COST, "plan_path")
         world = self.beliefs["world"]
         goals = [target] if exact else adjacent_floor(world, target)
         return astar(world, self.beliefs["position"], goals, blocked=blocked)
@@ -368,13 +373,13 @@ class BDIAgent:
                 self._offer(m)
             elif m["type"] == "CFP":
                 self._bid(m)
-            elif m["type"] == "ACCEPT":
+            elif m["type"] == "ACCEPT" and m["from"] == self.team:
                 self.intentions.append({"type": "FETCH", "product": m["product"],
                                         "cart": m["from"], "task_id": m["task_id"]})
         self.update_intentions(adopt=False)              # tocar intenciones => plan listo
 
     def _send(self, msg):
-        self.battery -= MESSAGE_BATTERY_COST
+        self._consume_battery(MESSAGE_BATTERY_COST, "message")
         self.network.send(msg)
 
     def _is_free(self):
@@ -419,5 +424,5 @@ class BDIAgent:
             cost = self._path_cost(self.beliefs["shelf_product_locations"].get(product))
             if cost is not None:
                 bids[task_id] = cost
-        if bids:
+        if bids and self.battery - MESSAGE_BATTERY_COST >= LOW_BATTERY_THRESHOLD:
             self._send({"type": "PROPOSE", "from": self.id, "to": cfp["from"], "bids": bids})

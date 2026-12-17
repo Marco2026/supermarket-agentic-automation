@@ -6,11 +6,17 @@ from .Rack import Rack
 from .Shelf import Shelf
 from .Cart import Cart
 from .BatteryCharger import BatteryCharger
-from global_config import SEED, MAX_STOCK_PER_SHELF
+from global_config import MAX_STOCK_PER_SHELF
 
-random.seed(SEED)  # Para reproducibilidad de la distribución de productos en estanterías y racks
 
-COLORS = {"F": "snow", "S": "sienna", "C": "cornflowerblue", "W": "lightgray", "B": "greenyellow", "R": "dimgray"}
+COLORS = {
+    "F": "snow",
+    "S": "sienna",
+    "C": "cornflowerblue",
+    "W": "lightgray",
+    "B": "greenyellow",
+    "R": "dimgray",
+}
 VALID_CELLS = set("FSCWBRN")
 WALKABLE_CELLS = set("FWB")
 

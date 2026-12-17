@@ -1,4 +1,7 @@
-class Manager:
+from experiments.StatsCollector import Observable
+
+
+class Manager(Observable):
     """Manager de un carro. Dos niveles de comunicación:
 
     Nivel 1, reclutamiento (manager <-> todos los agentes):
@@ -13,6 +16,7 @@ class Manager:
     COOLDOWN = 5     # ticks mínimos entre rondas repetidas si no ha pasado nada nuevo
 
     def __init__(self, pos, cart, network, max_team=4):
+        super().__init__()
         self.id = pos                        # el carro se identifica por su posición
         self.cart = cart
         self.network = network
@@ -22,11 +26,13 @@ class Manager:
         self.offers = []                     # (coste, id_agente)
         self.bids = []                       # (coste, id_agente, task_id)
         self.t = 0
+        self.started_at = None
         self.finished_at = None
         self._recruit_start = self._last_recruit = None
         self._cfp_start = self._last_cfp = None
 
     def assign_order(self, order):
+        self.started_at = self.t
         self.cart.assign_order(order)
         units = [p for p, qty in order.items() for _ in range(qty)]
         self.tasks = {i: {"product": p, "state": "open", "agent": None}
@@ -83,11 +89,15 @@ class Manager:
                 self.bids += [(cost, msg["from"], task_id)
                               for task_id, cost in msg["bids"].items()]
             elif kind == "DONE":
-                self.tasks[msg["task_id"]]["state"] = "done"
-                event = True
+                task = self.tasks.get(msg["task_id"])
+                if task is not None and task["state"] == "awarded" and task["agent"] == msg["from"]:
+                    task["state"] = "done"
+                    event = True
             elif kind == "FAIL":
-                self.tasks[msg["task_id"]].update(state="open", agent=None)
-                event = True
+                task = self.tasks.get(msg["task_id"])
+                if task is not None and task["state"] == "awarded" and task["agent"] == msg["from"]:
+                    task.update(state="open", agent=None)
+                    event = True
             elif kind == "LEAVE":
                 self.team.discard(msg["from"])
                 for task in self.tasks.values():
@@ -133,6 +143,7 @@ class Manager:
         for agent_id in sorted(self.team):
             self._release(agent_id)
         self.finished_at = self.t
+        self.notify("ORDER_COMPLETED", cart_id=self.cart.id, duration=self.finished_at - self.started_at)
 
     # ------------------------------------------------------------------
     # Nivel 2: reparto de tareas entre los miembros del equipo

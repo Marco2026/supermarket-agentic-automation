@@ -1,7 +1,3 @@
-# Reproducibility seed
-
-SEED = 42
-
 # Agent battery consumption parameters
 
 MESSAGE_BATTERY_COST = 0.01
@@ -19,3 +15,7 @@ IDLE_TICKS_RESTOCK_THRESHOLD = 10  # Cantidad de ticks que el agente debe estar 
 # Shelf parameters
 
 MAX_STOCK_PER_SHELF = 10  # Maximum stock per shelf
+
+# Experiment parameters
+
+MAX_TICKS = 10000  # Maximum number of ticks for the simulation

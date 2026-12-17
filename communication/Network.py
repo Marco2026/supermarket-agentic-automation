@@ -1,12 +1,15 @@
 from collections import defaultdict
 
+from experiments.StatsCollector import Observable
 
-class Network:
+
+class Network(Observable):
     """Canal de mensajes síncrono. Lo enviado durante un tick se entrega con
     deliver() al final de ese tick y se lee en el siguiente, así que ningún
     agente se beneficia de su posición en el orden de ejecución."""
 
     def __init__(self):
+        super().__init__()
         self._pending = []
         self._inboxes = defaultdict(list)
         self.agents = set()                 # ids de agentes registrados (destinatarios de broadcast)
@@ -19,6 +22,7 @@ class Network:
         """msg: dict con al menos "type", "from" y "to"."""
         self._pending.append(msg)
         self.sent += 1
+        self.notify("MESSAGE_SENT", msg_type=msg["type"], sender=msg["from"], receiver=msg["to"])
 
     def broadcast(self, msg):
         """Un mensaje a cada agente registrado (cuenta como un mensaje por destinatario)."""
