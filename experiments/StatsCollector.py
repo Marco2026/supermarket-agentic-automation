@@ -1,7 +1,5 @@
 from collections import defaultdict
 
-from numpy import record
-
 
 class Observer:
     """Interfaz base del patrón Observer."""

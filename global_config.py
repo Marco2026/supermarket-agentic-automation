@@ -19,3 +19,5 @@ MAX_STOCK_PER_SHELF = 10  # Maximum stock per shelf
 # Experiment parameters
 
 MAX_TICKS = 10000  # Maximum number of ticks for the simulation
+AGENTS_LIST = [1, 2, 3, 4, 5, 6]
+NUM_SEEDS = 30
