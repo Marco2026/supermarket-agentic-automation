@@ -96,6 +96,17 @@ class BDIAgent(Observable):
                             })
                         else:
                             self._abandon(f"{action} ha fallado")
+                    elif kind == "RESTOCK":
+                        shelf = self.beliefs["world"].shelves.get(pos)
+                        if (shelf is not None and shelf.is_full()
+                                and len(self.intentions) >= 3
+                                and self.intentions[1]["type"] == "RESTOCK_SHELF"
+                                and self.intentions[2]["type"] == "PICK_SHELF"
+                                and self.intentions[2]["target"] == pos):
+                            # La estantería ya está llena: entregamos directamente el producto que ya llevamos
+                            del self.intentions[:3]
+                        else:
+                            self._abandon(f"{action} ha fallado")
                     else:
                         self._abandon(f"{action} ha fallado")
         elif success and action in DELTAS:       # me movió la reactiva: la ruta ya no vale
@@ -108,8 +119,11 @@ class BDIAgent(Observable):
         return not self.intentions and not self.desires
 
     def _consume_battery(self, amount, reason):
+        was_alive = self.battery > 0
         self.battery -= amount
         self.notify("BATTERY_CONSUMED", agent_id=self.id, amount=amount, reason=reason)
+        if was_alive and self.battery <= 0:
+            self.notify("AGENT_DIED", agent_id=self.id, battery=round(self.battery, 2), reason=reason)
     # ------------------------------------------------------------------
     # Creencias
     # ------------------------------------------------------------------
@@ -131,20 +145,13 @@ class BDIAgent(Observable):
             self._register_block()
             return "WAIT"                        # la intención se conserva
         
-        # Regla: si la batería está baja y no lleva un objeto en la mano, ir a la estación de recarga
-        # Si está en medio de una reposición (sin producto en mano), abandona la misión y va a cargar
-        has_restock = any(i["type"] == "RESTOCK_SHELF" for i in self.intentions)
-        is_between_restocks = (
-            has_restock
-            and self.beliefs["carrying"] is None
-            and self.intentions[0]["type"] in ("RESTOCK_SHELF", "GO_TO", "PICK_RACK")
-        )
-        if ((not self.intentions or is_between_restocks)
-            and self.battery < LOW_BATTERY_THRESHOLD
-            and self.beliefs["carrying"] is None):
-            
-            if is_between_restocks:
-                self._abandon("batería baja durante reposición")
+        # Regla: si la batería está baja y no lleva un objeto en la mano, abandona la misión actual y va a cargar
+        if (not self.charging
+                and not self._is_charging_flow()
+                and self.battery < LOW_BATTERY_THRESHOLD
+                and self.beliefs["carrying"] is None):
+            if self.intentions:
+                self._abandon("batería baja")
 
             self.desires.insert(0, {"type": "CHARGE"})
             self.idle_ticks = 0
@@ -173,6 +180,12 @@ class BDIAgent(Observable):
                     break # Atiende una estantería a la vez
         return None
 
+    def _is_charging_flow(self):
+        return (
+            any(d["type"] == "CHARGE" for d in self.desires)
+            or any(i["type"] in ("CHARGE", "PLUG_IN", "UNPLUG") for i in self.intentions)
+        )
+
     def _next_cell(self):
         """Celda a la que me llevaría el plan este tick (sin efectos secundarios)."""
         if self.intentions and self.intentions[0]["type"] == "GO_TO":
@@ -181,26 +194,52 @@ class BDIAgent(Observable):
 
     def _register_block(self):
         self.blocked_ticks += 1
-        move_prob = 0.3
-        rng = random.random()
-        if self.blocked_ticks >= MAX_BLOCKED_TICKS or rng < move_prob:
+        next_cell = self._next_cell()
+        blocker_id = next(
+            (aid for aid, pos in self.beliefs["others"].items() if pos == next_cell),
+            None,
+        )
+        # Rompe simetría: el agente con mayor id cede primero; el otro espera un poco más antes de replanificar
+        limit = MAX_BLOCKED_TICKS if (blocker_id is None or self.id > blocker_id) else MAX_BLOCKED_TICKS + 3
+        if self.blocked_ticks >= limit:
             self._replan()
         self.notify("AGENT_BLOCKED", agent_id=self.id, blocked_ticks=self.blocked_ticks)
 
     def _replan(self):
         """Bloqueo persistente: nueva ruta evitando a los demás agentes."""
+        self.blocked_ticks = 0
         current = self.intentions[0]
         target = current["target"]
         exact = current.get("exact", False)
         blocked = set(self.beliefs["others"].values())
         path = self._plan_path(target, blocked=blocked, exact=exact)
         if path is not None:
-            # si no hay ruta alternativa, sigue esperando
             current["path"] = path
-            self.blocked_ticks = 0
         elif exact and target in blocked:
             # Otro agente ocupó ese cargador antes de llegar: reelegir otro
             self.intentions[0:3] = [{"type": "CHARGE"}]
+        else:
+            # Sin ruta alternativa: apartarse a una celda libre adyacente para romper deadlocks
+            side_cell = self._find_sidestep(blocked)
+            if side_cell is not None:
+                current["path"] = None
+                self.intentions.insert(
+                    0, {"type": "GO_TO", "target": side_cell, "exact": True, "path": [side_cell]}
+                )
+
+    def _find_sidestep(self, blocked):
+        world = self.beliefs["world"]
+        x, y = self.beliefs["position"]
+        next_cell = self._next_cell()
+        candidates = []
+        for dx, dy in ((0, -1), (0, 1), (-1, 0), (1, 0)):
+            nx, ny = x + dx, y + dy
+            if (0 <= nx < world.width and 0 <= ny < world.height
+                    and world.get_cell(nx, ny) in ("F", "W", "B")
+                    and (nx, ny) not in blocked
+                    and (nx, ny) != next_cell):
+                candidates.append((nx, ny))
+        return random.choice(candidates) if candidates else None
 
     # ------------------------------------------------------------------
     # Capa deliberativa
@@ -412,17 +451,52 @@ class BDIAgent(Observable):
                 self._send({"type": "DECLINE", "from": self.id, "to": m["from"]})
 
     def _bid(self, cfp):
-        """Nivel 2: solo puja el equipo del manager, y solo si no tiene tarea."""
+        """Nivel 2: solo puja el equipo del manager, y solo si no tiene tarea y le alcanza la batería."""
         if (cfp["from"] != self.team
-                or not self.done() 
+                or not self.done()
                 or self.beliefs["carrying"] is not None
                 or self.battery < LOW_BATTERY_THRESHOLD
                 or self.charging):
             return
+
+        world = self.beliefs["world"]
+        cart = cfp["from"]
+        chargers = list(world.chargers) if world is not None else []
+        safety_margin = 5.0
+
         bids = {}
+        cost_cache = {}
+        skipped_by_battery = False
         for task_id, product in cfp["tasks"].items():
-            cost = self._path_cost(self.beliefs["shelf_product_locations"].get(product))
-            if cost is not None:
-                bids[task_id] = cost
+            if product not in cost_cache:
+                shelf = self.beliefs["shelf_product_locations"].get(product)
+                cost_to_shelf = self._path_cost(shelf)
+                if cost_to_shelf is None:
+                    cost_cache[product] = None
+                else:
+                    shelf_to_cart = abs(shelf[0] - cart[0]) + abs(shelf[1] - cart[1])
+                    cart_to_charger = (
+                        min(abs(cart[0] - cx) + abs(cart[1] - cy) for cx, cy in chargers)
+                        if chargers else 0
+                    )
+                    trip_battery = (
+                        (cost_to_shelf + shelf_to_cart + cart_to_charger) * STEP_BATTERY_COST
+                        + 2 * PLAN_BATTERY_COST
+                        + MESSAGE_BATTERY_COST
+                    )
+                    cost_cache[product] = (cost_to_shelf, trip_battery)
+
+            entry = cost_cache[product]
+            if entry is not None:
+                cost_to_shelf, trip_battery = entry
+                if self.battery - trip_battery >= safety_margin:
+                    bids[task_id] = cost_to_shelf
+                else:
+                    skipped_by_battery = True
+
         if bids and self.battery - MESSAGE_BATTERY_COST >= LOW_BATTERY_THRESHOLD:
             self._send({"type": "PROPOSE", "from": self.id, "to": cfp["from"], "bids": bids})
+        elif skipped_by_battery and self.battery >= LOW_BATTERY_THRESHOLD:
+            self.desires.insert(0, {"type": "CHARGE"})
+            self._send({"type": "LEAVE", "from": self.id, "to": self.team})
+            self.team = None

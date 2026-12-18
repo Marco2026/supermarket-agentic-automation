@@ -1,5 +1,10 @@
 from experiments.Experiment import Experiment
-from experiments.Evaluator import run_batch, print_summary, plot_metric_by_param, build_result_path
+from experiments.Evaluator import (
+    run_batch,
+    print_summary,
+    plot_metric_by_param,
+    build_result_path,
+)
 from global_config import MAX_TICKS, AGENTS_LIST, NUM_SEEDS
 
 
@@ -8,7 +13,9 @@ METRICS_TO_SHOW = {
     "orders_completed_per_tick": "Pedidos por tick",
     "total_messages": "Mensajes totales",
     "total_battery_consumed": "Batería consumida total",
+    "battery_per_order": "Batería por pedido",
     "total_blocks": "Bloqueos totales",
+    "total_deaths": "Muertes por batería",
 }
 
 

@@ -46,6 +46,11 @@ def print_summary(batch_result: dict, metrics: list[str] | None = None):
         if k in stats:
             mean_val, std_val = stats[k]
             print(f"  {k}: {mean_val:.2f} ± {std_val:.2f}")
+    raw = batch_result.get("raw", [])
+    deaths_in_seeds = [(r.get("seed"), r.get("dead_agents", [])) for r in raw if r.get("total_deaths", 0) > 0]
+    if deaths_in_seeds:
+        details = ", ".join(f"seed={s} ({len(d)})" for s, d in deaths_in_seeds)
+        print(f"  [!] Semillas con agentes sin batería: {len(deaths_in_seeds)}/{len(raw)} -> {details}")
 
 
 def _format_value(val: float) -> str:
@@ -59,7 +64,7 @@ def _format_value(val: float) -> str:
 def build_result_path(
     scenario_name: str,
     param_key: str,
-    x_values: list,
+    x_values: list | None,
     metric_key: str,
     n_seeds: int,
     max_ticks: int = MAX_TICKS,
@@ -67,9 +72,40 @@ def build_result_path(
 ) -> Path:
     x_clean = param_key.replace("_", "")
     y_clean = metric_key.replace("_", "")
-    x_val = str(x_values[0]) if len(x_values) == 1 else f"{x_values[0]}-{x_values[-1]}"
-    filename = f"{scenario_name}_x_{x_clean}_{x_val}_y_{y_clean}_t_{max_ticks}_s_{n_seeds}.png"
+    if x_values:
+        x_val = str(x_values[0]) if len(x_values) == 1 else f"{x_values[0]}-{x_values[-1]}"
+        x_part = f"x_{x_clean}_{x_val}"
+    else:
+        x_part = f"x_{x_clean}"
+    filename = f"{scenario_name}_{x_part}_y_{y_clean}_t_{max_ticks}_s_{n_seeds}.png"
     return Path(results_dir) / filename
+
+
+def _finalize_plot(fig, ax, xlabel: str, ylabel: str, title: str, save_path: str | Path | None, show: bool, standalone: bool):
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    ax.spines["left"].set_color("#CBD5E1")
+    ax.spines["bottom"].set_color("#CBD5E1")
+    ax.tick_params(colors="#334155", labelsize=9.5)
+    ax.grid(True, linestyle="--", alpha=0.35, color="#94A3B8")
+    ax.set_axisbelow(True)
+    ax.margins(0.15)
+
+    ax.set_xlabel(xlabel, fontsize=10.5, color="#1E293B", labelpad=8)
+    ax.set_ylabel(ylabel, fontsize=10.5, color="#1E293B", labelpad=8)
+    ax.set_title(title, fontsize=12, fontweight="bold", color="#0F172A", pad=12, loc="center")
+    ax.legend(frameon=False, fontsize=9, loc="best")
+
+    if standalone:
+        fig.tight_layout()
+        if save_path:
+            out = Path(save_path)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            fig.savefig(out, dpi=150, bbox_inches="tight")
+        if show:
+            plt.show()
+        else:
+            plt.close(fig)
 
 
 def plot_metric_by_param(
@@ -129,34 +165,85 @@ def plot_metric_by_param(
             color="#1E293B",
         )
 
-    # Estética limpia de ejes y rejilla
-    ax.spines["top"].set_visible(False)
-    ax.spines["right"].set_visible(False)
-    ax.spines["left"].set_color("#CBD5E1")
-    ax.spines["bottom"].set_color("#CBD5E1")
-    ax.tick_params(colors="#334155", labelsize=9.5)
     ax.set_xticks(x)
-    ax.grid(axis="y", linestyle="--", alpha=0.35, color="#94A3B8")
-    ax.set_axisbelow(True)
-    ax.margins(y=0.15)
-
     label_y = ylabel or metric_key
     label_x = xlabel or param_key.replace("_", " ").capitalize()
-    ax.set_xlabel(label_x, fontsize=10.5, color="#1E293B", labelpad=8)
-    ax.set_ylabel(label_y, fontsize=10.5, color="#1E293B", labelpad=8)
-    ax.set_title(
-        title or f"{label_y} (media ± σ, {n_seeds} semillas)",
-        fontsize=12, fontweight="bold", color="#0F172A", pad=12, loc="center",
+    _finalize_plot(
+        fig, ax,
+        xlabel=label_x,
+        ylabel=label_y,
+        title=title or f"{label_y} (media ± σ, {n_seeds} semillas)",
+        save_path=save_path,
+        show=show,
+        standalone=standalone,
     )
-    ax.legend(frameon=False, fontsize=9, loc="best")
 
+
+def plot_metric_vs_metric(
+    batch_results: list[dict],
+    x_metric_key: str,
+    y_metric_key: str,
+    param_key: str | None = None,
+    xlabel: str | None = None,
+    ylabel: str | None = None,
+    title: str | None = None,
+    ax=None,
+    color: str = "#2563EB",
+    show_seeds: bool = True,
+    save_path: str | Path | None = None,
+    show: bool = True,
+):
+    """Grafica la relación entre dos métricas (medias ± σ en ambos ejes)."""
+    x_means = [b["stats"][x_metric_key][0] for b in batch_results]
+    x_stds = [b["stats"][x_metric_key][1] for b in batch_results]
+    y_means = [b["stats"][y_metric_key][0] for b in batch_results]
+    y_stds = [b["stats"][y_metric_key][1] for b in batch_results]
+    n_seeds = len(batch_results[0]["raw"]) if batch_results else 0
+
+    standalone = ax is None
     if standalone:
-        fig.tight_layout()
-        if save_path:
-            out = Path(save_path)
-            out.parent.mkdir(parents=True, exist_ok=True)
-            fig.savefig(out, dpi=150, bbox_inches="tight")
-        if show:
-            plt.show()
-        else:
-            plt.close(fig)
+        fig, ax = plt.subplots(figsize=(8.5, 5), dpi=120)
+    else:
+        fig = ax.figure
+
+    if show_seeds:
+        for b in batch_results:
+            xs = [r[x_metric_key] for r in b["raw"] if x_metric_key in r and y_metric_key in r]
+            ys = [r[y_metric_key] for r in b["raw"] if x_metric_key in r and y_metric_key in r]
+            ax.scatter(xs, ys, color=color, alpha=0.22, s=20, zorder=2)
+
+    ax.errorbar(
+        x_means, y_means, xerr=x_stds, yerr=y_stds,
+        fmt="none", ecolor=color, elinewidth=1.2, capsize=3, alpha=0.45, zorder=3, label="± 1σ",
+    )
+    ax.plot(
+        x_means, y_means,
+        color=color, linewidth=2.2, marker="o", markersize=7.5,
+        markerfacecolor=color, markeredgecolor="white", markeredgewidth=1.5,
+        zorder=4, label="Media",
+    )
+
+    if param_key:
+        for b, xm, ym in zip(batch_results, x_means, y_means):
+            ax.annotate(
+                f"{b['params'][param_key]} ag.",
+                (xm, ym),
+                textcoords="offset points",
+                xytext=(6, 7),
+                ha="left",
+                fontsize=8.5,
+                fontweight="semibold",
+                color="#1E293B",
+            )
+
+    label_x = xlabel or x_metric_key
+    label_y = ylabel or y_metric_key
+    _finalize_plot(
+        fig, ax,
+        xlabel=label_x,
+        ylabel=label_y,
+        title=title or f"{label_y} vs {label_x} (media ± σ, {n_seeds} semillas)",
+        save_path=save_path,
+        show=show,
+        standalone=standalone,
+    )

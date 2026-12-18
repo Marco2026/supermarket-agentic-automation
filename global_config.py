@@ -4,7 +4,7 @@ MESSAGE_BATTERY_COST = 0.01
 STEP_BATTERY_COST = 0.1
 PLAN_BATTERY_COST = 0.05
 CHARGE_RATE = 5  # Battery charge rate per tick when plugged in
-LOW_BATTERY_THRESHOLD = 15  # Battery level below which the agent seeks charging
+LOW_BATTERY_THRESHOLD = 25  # Battery level below which the agent seeks charging
 
 # Other agent parameters
 

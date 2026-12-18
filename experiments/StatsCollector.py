@@ -38,6 +38,7 @@ class StatsCollector(Observer):
         self.messages_log = []           # Tráfico de red por tipo de mensaje
         self.abandoned_plans = []        # Planes fallidos / abortados
         self.battery_comsumptions = []   # Consumo de batería por tick
+        self.dead_agents = []            # Agentes que se quedan sin batería (<= 0)
 
     def set_tick(self, tick: int):
         self.current_tick = tick
@@ -61,6 +62,8 @@ class StatsCollector(Observer):
             self.abandoned_plans.append(record)
         elif event_type == "BATTERY_CONSUMED":
             self.battery_comsumptions.append(record)
+        elif event_type == "AGENT_DIED":
+            self.dead_agents.append(record)
 
     def generate_report(self):
         """Genera un resumen estadístico a partir de las listas almacenadas."""
@@ -77,6 +80,9 @@ class StatsCollector(Observer):
         for b in self.battery_comsumptions:
             battery_by_reason[b["reason"]] += b["amount"]
 
+        total_battery = sum(battery_by_reason.values())
+        battery_per_order = total_battery / total_orders if total_orders > 0 else 0.0
+
         return {
             "total_ticks": self.current_tick,
             "orders_completed": total_orders,
@@ -87,7 +93,10 @@ class StatsCollector(Observer):
             "total_blocks": len(self.collisions_blocked),
             "total_abandoned_plans": len(self.abandoned_plans),
             "total_messages": len(self.messages_log),
-            "total_battery_consumed": round(sum(battery_by_reason.values()), 2),
+            "total_battery_consumed": round(total_battery, 2),
+            "battery_per_order": round(battery_per_order, 3),
+            "total_deaths": len(self.dead_agents),
+            "dead_agents": list(self.dead_agents),
             "battery_consumed_by_reason": {k: round(v, 2) for k, v in battery_by_reason.items()},
             "messages_breakdown": dict(msgs_by_type),
         }
