@@ -101,12 +101,9 @@ def obtain_statistics(map_layout):
     }
 
 
-def visualize_map(map_layout):
-    lines = [line for line in map_layout.splitlines() if line]
+def _draw_map(ax, lines, show_labels=False):
     height = len(lines)
     width = len(lines[0])
-
-    fig, ax = plt.subplots(figsize=(7, 6.5))
     for y, row in enumerate(lines):
         for x, cell in enumerate(row):
             if cell == "N":
@@ -121,19 +118,47 @@ def visualize_map(map_layout):
                     linewidth=1,
                 )
             )
+            if show_labels:
+                text_color = "white" if cell in ("S", "C", "R") else "black"
+                ax.text(
+                    x + 0.5,
+                    y + 0.5,
+                    cell,
+                    ha="center",
+                    va="center",
+                    color=text_color,
+                    fontsize=8,
+                    fontweight="bold",
+                )
 
     ax.set_xlim(0, width)
     ax.set_ylim(height, 0)
     ax.set_aspect("equal")
     ax.axis("off")
+
+
+def visualize_map(map_layout, mode="default"):
+    if mode not in ("default", "labels", "both"):
+        raise ValueError(f"Modo desconocido: {mode!r}. Usa 'default', 'labels' o 'both'.")
+
+    lines = [line for line in map_layout.splitlines() if line]
+
+    if mode == "both":
+        fig, (ax_default, ax_labels) = plt.subplots(1, 2, figsize=(14, 6.5))
+        _draw_map(ax_default, lines, show_labels=False)
+        _draw_map(ax_labels, lines, show_labels=True)
+    else:
+        fig, ax = plt.subplots(figsize=(7, 6.5))
+        _draw_map(ax, lines, show_labels=(mode == "labels"))
+
     fig.tight_layout()
     plt.show()
 
 if __name__ == "__main__":
     # Visualize the maps
     visualize_map(MAP_1)
-    visualize_map(MAP_2)
-    visualize_map(MAP_3)
+    #visualize_map(MAP_2)
+    #visualize_map(MAP_3)
 
     # Obtain statistics for the maps
     #for s, v in obtain_statistics(MAP_1).items(): print(f"{s}: {v}") 
