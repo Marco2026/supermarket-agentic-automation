@@ -127,10 +127,12 @@ class GridWorld:
 
     def perceive(self, agent_id):
         """Lo único que el agente puede saber del estado dinámico del mundo."""
+        x, y = self.agents[agent_id]
         return {
-            "position": self.agents[agent_id],                                  # Posición del agente
-            "others": {a: p for a, p in self.agents.items() if a != agent_id},  # Se le otorga la posición de los demás agentes para simular que tuviera un sensor de proximidad
-            "carrying": self.carrying[agent_id]                                 # Producto que lleva el agente (o None)
+            "position": self.agents[agent_id],                                      # Posición del agente
+            "others": {a: p for a, p in self.agents.items()
+                        if a != agent_id and abs(p[0] - x) + abs(p[1] - y) <= 1},   # Se le otorga la posición de los demás agentes cercanos para simular que tuviera un sensor de proximidad
+            "carrying": self.carrying[agent_id]                                     # Producto que lleva el agente (o None)
         }
 
     def step(self, agent_id, action):

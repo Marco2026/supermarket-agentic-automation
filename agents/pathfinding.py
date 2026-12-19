@@ -1,12 +1,12 @@
 import heapq
 
 # Convención (x, y), igual que GridWorld.get_cell(x, y). La fila 0 está arriba.
-DIRECTIONS = [(0, -1), (0, 1), (-1, 0), (1, 0)]  # arriba, abajo, izquierda, derecha
-WALKABLE = {"F", "W", "B"}  # solo el suelo es transitable
+DIRECTIONS = [(0, -1), (0, 1), (-1, 0), (1, 0)]     # Arriba, abajo, izquierda, derecha
+WALKABLE = {"F", "W", "B"}                          # Solo el suelo y los cargadores son transitables
 
 
 def adjacent_floor(world, target):
-    """Celdas de suelo desde las que se puede interactuar con `target` (S o C)."""
+    """Celdas de suelo desde las que se puede interactuar con `target` (S, C o R)."""
     tx, ty = target
     cells = []
     for dx, dy in DIRECTIONS:
@@ -33,17 +33,17 @@ def astar(world, start, goals, blocked=frozenset()):
     if not goals:
         return None
 
-    def h(p):  # Manhattan al objetivo más cercano: admisible y consistente
+    def h(p):                                       # Manhattan al objetivo más cercano: admisible y consistente
         return min(abs(p[0] - gx) + abs(p[1] - gy) for gx, gy in goals)
 
-    open_heap = [(h(start), 0, start)]      # (f, g, celda)
+    open_heap = [(h(start), 0, start)]              # (f, g, celda)
     g_cost = {start: 0}
     came_from = {}
 
     while open_heap:
         _, g, current = heapq.heappop(open_heap)
         if g > g_cost[current]:
-            continue                        # entrada obsoleta del heap
+            continue                                # Entrada obsoleta del heap
 
         if current in goals:
             path = []
