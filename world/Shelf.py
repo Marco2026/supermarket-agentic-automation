@@ -1,9 +1,10 @@
 class Shelf:
     def __init__(self, id, product, quantity=None, max_stock=10):
-        self.id = id
-        self.product = product
-        self.quantity = quantity    # None = stock infinito (MVP)
-        self.max_stock = max_stock
+        """Representa una estantería en el mundo."""
+        self.id = id                # Identificador único del estante
+        self.product = product      # Producto que contiene el estante
+        self.quantity = quantity    # Cantidad de unidades disponibles (None si es ilimitado)
+        self.max_stock = max_stock  # Cantidad máxima de unidades que puede contener el estante
 
     def has_stock(self):
         """Devuelve True si el estante tiene stock, False en caso contrario."""

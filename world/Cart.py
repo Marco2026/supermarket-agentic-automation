@@ -3,11 +3,13 @@ from collections import Counter
 
 class Cart:
     def __init__(self, id, order=None):
-        self.id = id
-        self.order = Counter(order or {})   # lo que hay que comprar
-        self.content = Counter()            # lo que ya está en el carro
+        """Inicializa un carrito con un identificador único y un pedido opcional."""
+        self.id = id                        # Identificador único del carrito
+        self.order = Counter(order or {})   # Lo que hay que comprar
+        self.content = Counter()            # Lo que ya está en el carro
 
     def assign_order(self, order):
+        """Asigna un pedido al carrito. Lanza ValueError si el carrito ya tiene un pedido sin completar."""
         if self.order and not self.is_complete():
             raise ValueError("El carro tiene un pedido sin completar")
         self.order = Counter(order)
@@ -18,6 +20,7 @@ class Cart:
         return self.order - self.content
 
     def is_complete(self):
+        """Devuelve True si el pedido está completo, False si aún falta algún producto."""
         return bool(self.order) and not self.missing()
 
     def store(self, product):

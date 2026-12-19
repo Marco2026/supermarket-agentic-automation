@@ -9,6 +9,7 @@ from .BatteryCharger import BatteryCharger
 from global_config import MAX_STOCK_PER_SHELF
 
 
+# Colores de las celdas del mapa
 COLORS = {
     "F": "snow",
     "S": "sienna",
@@ -17,6 +18,8 @@ COLORS = {
     "B": "greenyellow",
     "R": "dimgray",
 }
+
+# Celdas válidas y celdas transitables
 VALID_CELLS = set("FSCWBRN")
 WALKABLE_CELLS = set("FWB")
 
@@ -32,6 +35,10 @@ MOVES = {
 
 class GridWorld:
     def __init__(self, grid, agent_starts=None):
+        """
+        grid: lista de strings o string multilínea que representa el mapa.
+        agent_starts: dict {id: (x, y)} o lista de posiciones [(x, y), ...] (ids 0, 1, ...).
+        """
         if isinstance(grid, str):
             grid = [line.strip() for line in grid.strip().splitlines() if line.strip()]
 
@@ -42,22 +49,26 @@ class GridWorld:
         if invalid:
             raise ValueError(f"Invalid cells in grid: {invalid}")
 
-        self.width = len(grid[0])
-        self.height = len(grid)
-        self.grid = grid
+        # Guardar dimensiones y mapa
+        self.width = len(grid[0])                       # Ancho del mapa (número de columnas)
+        self.height = len(grid)                         # Alto del mapa (número de filas)
+        self.grid = grid                                # Lista de strings que representa el mapa
 
-        self.agents = {}                 # id_agente -> (x, y)
-        self.carrying = {}
-        self._initial_positions = {}
+        # Diccionarios de agentes y su estado
+        self.agents = {}                                # id_agente -> (x, y)
+        self.carrying = {}                              # id_agente -> producto que lleva (o None)
+        self._initial_positions = {}                    # id_agente -> (x, y) (para resetear)
 
-        self.shelves = {}
-        self.carts = {}
-        self.chargers = {}
-        self.racks = {}
+        # Diccionarios de objetos del mundo
+        self.shelves = {}                               # (x, y) -> Shelf
+        self.carts = {}                                 # (x, y) -> Cart
+        self.chargers = {}                              # (x, y) -> BatteryCharger
+        self.racks = {}                                 # (x, y) -> Rack
         self.load_shelves_carts_chargers_and_racks()
 
-        self._fig = None                 # figura de matplotlib (se crea al hacer render)
-        self._ax = None
+        # Opciones de matplotlib para renderizar el mundo y los agentes
+        self._fig = None
+        self._ax = None                                 
         self._info_ax = None
         self._info_text = None
         self._agent_artists = []
@@ -69,11 +80,13 @@ class GridWorld:
     # Consulta del mapa
     # ------------------------------------------------------------------
     def get_cell(self, x, y):
+        """Devuelve el tipo de celda en la posición (x, y)."""
         if 0 <= x < self.width and 0 <= y < self.height:
             return self.grid[y][x]
         raise IndexError("Cell coordinates are out of bounds")
 
     def _adjacent(self, agent_id, target):
+        """Devuelve True si el agente está en una celda adyacente a la posición target."""
         x, y = self.agents[agent_id]
         return abs(x - target[0]) + abs(y - target[1]) == 1 
 
@@ -83,6 +96,7 @@ class GridWorld:
     def spawn_agents(self, starts):
         """
         starts: dict {id: (x, y)} o lista de posiciones [(x, y), ...] (ids 0, 1, ...).
+        Crea los agentes en las posiciones especificadas.
         Se llama una vez al crear el mundo; los agentes no aparecen ni desaparecen después.
         """
         if not isinstance(starts, dict):
@@ -102,6 +116,10 @@ class GridWorld:
         self.carrying = {a: None for a in starts}
 
     def reset(self):
+        """
+        Reinicia el mundo al estado inicial.
+        (No se utiliza en la simulación, pero puede ser útil para pruebas.)
+        """
         self.agents = dict(self._initial_positions)
         self.carrying = {a: None for a in self._initial_positions}
         for charger in self.chargers.values():
@@ -110,9 +128,9 @@ class GridWorld:
     def perceive(self, agent_id):
         """Lo único que el agente puede saber del estado dinámico del mundo."""
         return {
-            "position": self.agents[agent_id],
-            "others": {a: p for a, p in self.agents.items() if a != agent_id},
-            "carrying": self.carrying[agent_id]
+            "position": self.agents[agent_id],                                  # Posición del agente
+            "others": {a: p for a, p in self.agents.items() if a != agent_id},  # Se le otorga la posición de los demás agentes para simular que tuviera un sensor de proximidad
+            "carrying": self.carrying[agent_id]                                 # Producto que lleva el agente (o None)
         }
 
     def step(self, agent_id, action):
@@ -121,22 +139,25 @@ class GridWorld:
         Un movimiento fallido (pared, estantería, borde u otro agente) no mueve al agente:
         es información útil para la capa reactiva.
         """
-        if isinstance(action, tuple):
+        # Valorar acciones de manipulación de objetos (pick, put, restock)
+        if isinstance(action, tuple):                                   
             kind, target = action
-            if kind == "PICK_SHELF":
-                return self._pick_shelf(agent_id, target)
-            elif kind == "PICK_RACK":
-                return self._pick_rack(agent_id, target[0], target[1])  # target = (pos, product)
-            elif kind == "PUT":
-                return self._put(agent_id, target)
-            elif kind == "RESTOCK":
-                return self._restock(agent_id, target)
+            if kind == "PICK_SHELF":                                    # Recoger de una estantería (shelf)
+                return self._pick_shelf(agent_id, target)               # target = (pos) (posición de la estantería)
+            elif kind == "PICK_RACK":                                   # Recoger de una estantería del almacén (rack)
+                return self._pick_rack(agent_id, target[0], target[1])  # target = (pos, product) (posición del rack y producto, ya que un rack tiene varios productos)
+            elif kind == "PUT":                                         # Colocar un objeto en un carrito (cart)
+                return self._put(agent_id, target)                      # target = (pos) (posición del carrito)
+            elif kind == "RESTOCK":                                     # Colocar un objeto en una estantería (shelf)
+                return self._restock(agent_id, target)                  # target = (pos) (posición de la estantería)
 
+        # Valorar acciones de carga y descarga de batería (plug_in, unplug)
         if action == "PLUG_IN":
             return self._plug_in(agent_id)
         if action == "UNPLUG":
             return self._unplug(agent_id)    
-            
+
+        # Valorar acciones de movimiento (UP, DOWN, LEFT, RIGHT, WAIT)
         if action not in MOVES:
             raise ValueError(f"Acción desconocida: {action}")
 
@@ -146,17 +167,18 @@ class GridWorld:
 
         if action == "WAIT":
             return True
-        if not (0 <= nx < self.width and 0 <= ny < self.height):
+        if not (0 <= nx < self.width and 0 <= ny < self.height):        # Movimiento fuera del mapa
             return False
-        if self.grid[ny][nx] not in WALKABLE_CELLS:
+        if self.grid[ny][nx] not in WALKABLE_CELLS:                     # Movimiento a celda no transitable (pared, estantería, carrito, cargador o rack)
             return False
-        if (nx, ny) in self.agents.values():
+        if (nx, ny) in self.agents.values():                            # Movimiento a celda ocupada por otro agente (simulación de sensor de proximidad)
             return False
 
-        self.agents[agent_id] = (nx, ny)
+        self.agents[agent_id] = (nx, ny)                                # Movimiento exitoso: actualizar posición del agente
         return True
 
     def _pick_shelf(self, agent_id, target):
+        """Recoge un producto de una estantería (shelf) si el agente está adyacente y no lleva nada."""
         shelf = self.shelves.get(target)
         if shelf is None or self.carrying[agent_id] is not None \
                 or not self._adjacent(agent_id, target):
@@ -166,6 +188,7 @@ class GridWorld:
         return product is not None
 
     def _pick_rack(self, agent_id, target_pos, product):
+        """Recoge un producto de un rack si el agente está adyacente y no lleva nada."""
         rack = self.racks.get(target_pos)
         if rack is None or self.carrying[agent_id] is not None \
                 or not self._adjacent(agent_id, target_pos):
@@ -175,6 +198,7 @@ class GridWorld:
         return picked is not None
 
     def _put(self, agent_id, target):
+        """Coloca un producto en un carrito (cart) si el agente está adyacente y lleva algo."""
         cart, product = self.carts.get(target), self.carrying[agent_id]
         if cart is None or product is None or not self._adjacent(agent_id, target):
             return False
@@ -184,6 +208,7 @@ class GridWorld:
         return True
 
     def _restock(self, agent_id, target_pos):
+        """Repone un producto en una estantería (shelf) si el agente está adyacente y lleva algo."""
         shelf = self.shelves.get(target_pos)
         product = self.carrying[agent_id]
         if shelf is None or product is None or shelf.product != product \
@@ -196,12 +221,14 @@ class GridWorld:
         return False
 
     def _plug_in(self, agent_id):
+        """Conecta el agente a un cargador (charger) si está sobre él."""
         charger = self.chargers.get(self.agents[agent_id])
         if charger is None:
             return False
         return charger.plug_in(agent_id)
 
     def _unplug(self, agent_id):
+        """Desconecta el agente de un cargador (charger) si está sobre él."""
         charger = self.chargers.get(self.agents[agent_id])
         if charger is None:
             return False
@@ -212,24 +239,31 @@ class GridWorld:
     # Initialize world
     # ------------------------------------------------------------------
     def load_shelves_carts_chargers_and_racks(self):
+        """Carga las estanterías, carritos, cargadores y racks según el mapa."""
         products = list()
         for y, row in enumerate(self.grid):
             for x, cell in enumerate(row):
-                if cell == "S":
+                if cell == "S":                                                     # Crea una estantería (shelf) con un producto y cantidad aleatoria
                     sid = len(self.shelves) + 1
-                    product = f"Product {sid}"
-                    product_quantity = random.randint(0, MAX_STOCK_PER_SHELF) # Distribución uniforme de 0 a MAX_STOCK_PER_SHELF unidades por estantería
-                    self.shelves[(x, y)] = Shelf(sid, product, product_quantity)
+                    product = f"Product {sid}"                                      # Nombre del producto asociado a la estantería (por ejemplo, "Product 1", "Product 2", ...)
+                    product_quantity = random.randint(0, MAX_STOCK_PER_SHELF)       # Las unidades de producto por estantería siguen una distribución uniforme de 0 a MAX_STOCK_PER_SHELF
+                    self.shelves[(x, y)] = Shelf(
+                        id=sid,
+                        product=product,
+                        quantity=product_quantity,
+                        max_stock=MAX_STOCK_PER_SHELF
+                    )
                     products.append(product)
-                elif cell == "C":
+                elif cell == "R":                                                   # Crea un rack con una lista vacía de productos
+                    rid = len(self.racks) + 1
+                    self.racks[(x, y)] = Rack(rid, [])          
+                elif cell == "C":                                                   # Crea un carrito (cart) con un identificador único y sin pedido asignado (None)
                     cid = len(self.carts) + 1
                     self.carts[(x, y)] = Cart(cid, None)
-                elif cell == "B":
+                elif cell == "B":                                                   # Crea un cargador (battery charger) con un identificador único y sin agente conectado (None)
                     bid = len(self.chargers) + 1
                     self.chargers[(x, y)] = BatteryCharger(bid)
-                elif cell == "R":
-                    rid = len(self.racks) + 1
-                    self.racks[(x, y)] = Rack(rid, [])
+
         self._distribute_products_to_racks(products)
 
     def _distribute_products_to_racks(self, products):
@@ -277,6 +311,7 @@ class GridWorld:
         self._fig.tight_layout()
 
     def _format_panel_text(self, agents, managers):
+        """Devuelve el texto que se muestra en el panel lateral de estado (útil para depurar)."""
         lines = ["AGENTES", "-" * 38]
         if agents is not None:
             for agent in sorted(agents, key=lambda a: a.id):

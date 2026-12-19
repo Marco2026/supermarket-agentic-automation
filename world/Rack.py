@@ -1,10 +1,11 @@
 class Rack:
+    """Representa un rack en el mundo."""
     def __init__(self, id, products=[]):
-        self.id = id
-        self.products = products
+        self.id = id                # Identificador único del rack
+        self.products = products    # Lista de productos disponibles en el rack. Tiene unidades ilimitadas de cada producto.
 
     def assign_products(self, products):
-        """Asigna una lista de productos al rack."""
+        """Agrega una lista de productos al rack."""
         self.products.extend(products)
         return products
 
