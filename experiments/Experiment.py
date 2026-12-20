@@ -71,7 +71,7 @@ class Experiment:
 
         managers = []
         for pos in self.cart_positions:
-            manager = Manager(pos, world.carts[pos], network)
+            manager = Manager(pos, world.carts[pos], network, cfg.MAX_TEAM_SIZE)
             manager.attach(stats)
             managers.append(manager)
 
