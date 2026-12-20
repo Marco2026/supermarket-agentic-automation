@@ -3,8 +3,10 @@ import random
 
 
 class OrderGenerator:
-    """Genera pedidos aleatorios donde la popularidad de los productos sigue
-    una distribución gaussiana y la cantidad por producto es uniforme en [1, 4]."""
+    """
+    Genera pedidos aleatorios donde la popularidad de los productos sigue
+    una distribución gaussiana y la cantidad por producto es uniforme en [1, 4].
+    """
 
     def __init__(
         self,
@@ -19,15 +21,16 @@ class OrderGenerator:
         shuffle_catalog: bool = False,
     ):
         """
-        :param products: Lista de nombres de productos disponibles (ej. ["Product 1", ..., "Product 60"]).
-        :param seed: Semilla para reproducibilidad (siempre se obtienen los mismos pedidos para cualquier experimento).
-        :param mean_ratio: Posición del pico de popularidad en [0, 1] (0.5 = productos centrales).
-        :param std_ratio: Desviación típica relativa al número de productos (menor = más concentrado en unos pocos).
-        :param min_items: Número mínimo de productos distintos por pedido.
-        :param max_items: Número máximo de productos distintos por pedido.
-        :param min_qty: Cantidad mínima de unidades por producto (1).
-        :param max_qty: Cantidad máxima de unidades por producto (4).
-        :param shuffle_catalog: Si es True, baraja qué productos son los "famosos" al crear el generador.
+        Args:
+            products: Lista de nombres de productos disponibles (ej. ["Product 1", ..., "Product 60"]).
+            seed: Semilla para reproducibilidad (siempre se obtienen los mismos pedidos para cualquier experimento).
+            mean_ratio: Posición del pico de popularidad en [0, 1] (0.5 = productos centrales).
+            std_ratio: Desviación típica relativa al número de productos (menor = más concentrado en unos pocos).
+            min_items: Número mínimo de productos distintos por pedido.
+            max_items: Número máximo de productos distintos por pedido.
+            min_qty: Cantidad mínima de unidades por producto (1).
+            max_qty: Cantidad máxima de unidades por producto (4).
+            shuffle_catalog: Si es True, baraja qué productos son los "famosos" al crear el generador.
         """
         if not products:
             raise ValueError("La lista de productos no puede estar vacía.")
@@ -82,6 +85,7 @@ class OrderGenerator:
         return chosen
 
 if __name__ == "__main__":
+
     # Ejemplo de uso
     products = [f"Product {i}" for i in range(1, 61)]
     generator = OrderGenerator(products)

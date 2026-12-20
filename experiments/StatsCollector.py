@@ -8,19 +8,22 @@ class Observer:
 
 
 class Observable:
-    """Clase o mixin para los sujetos que emiten eventos."""
+    """Clase para los sujetos que emiten eventos."""
     def __init__(self):
         self._observers = []
 
     def attach(self, observer: Observer):
+        """Adjunta un observador para recibir notificaciones de eventos."""
         if observer not in self._observers:
             self._observers.append(observer)
 
     def detach(self, observer: Observer):
+        """Desadjunta un observador para que deje de recibir notificaciones."""
         if observer in self._observers:
             self._observers.remove(observer)
 
     def notify(self, event_type: str, **data):
+        """Notifica a todos los observadores sobre un evento."""
         for observer in self._observers:
             observer.update(event_type, data)
 
@@ -28,41 +31,44 @@ class Observable:
 class StatsCollector(Observer):
     """Observador concreto que almacena los sucesos de la run en listas."""
     def __init__(self):
-        self.current_tick = 0
+        self.current_tick = 0                       # Tick actual de la simulación
+
         # Listas de eventos históricos
-        self.ticks_history = []          # Estado por tick (batería media, mensajes, etc.)
-        self.orders_completed = []       # Pedidos completados con tiempo de resolución
-        self.restocks_events = []        # Reposiciones realizadas y abandonadas
-        self.charging_events = []        # Veces que los agentes van a cargar
-        self.collisions_blocked = []     # Bloqueos / replanificaciones
-        self.messages_log = []           # Tráfico de red por tipo de mensaje
-        self.abandoned_plans = []        # Planes fallidos / abortados
-        self.battery_comsumptions = []   # Consumo de batería por tick
-        self.dead_agents = []            # Agentes que se quedan sin batería (<= 0)
+        self.ticks_history = []                     # Estado por tick (batería media, mensajes, etc.)
+        self.orders_completed = []                  # Pedidos completados con tiempo de resolución
+        self.restocks_events = []                   # Reposiciones realizadas y abandonadas
+        self.charging_events = []                   # Veces que los agentes van a cargar
+        self.collisions_blocked = []                # Bloqueos de agentes por colisión
+        self.messages_log = []                      # Tráfico de red por tipo de mensaje
+        self.abandoned_plans = []                   # Planes fallidos / abortados
+        self.battery_comsumptions = []              # Consumo de batería por tick
+        self.dead_agents = []                       # Agentes que se quedan sin batería (<= 0)
 
     def set_tick(self, tick: int):
+        """Establece el tick actual de la simulación."""
         self.current_tick = tick
 
     def update(self, event_type: str, data: dict):
+        """Recibe notificaciones de eventos y almacena la información relevante."""
         record = {"tick": self.current_tick, **data}
 
-        if event_type == "TICK_END":
+        if event_type == "TICK_END":                # Almacena el estado del tick (batería media, mensajes, etc.)
             self.ticks_history.append(record)
-        elif event_type == "ORDER_COMPLETED":
+        elif event_type == "ORDER_COMPLETED":       # Almacena los pedidos completados con su duración
             self.orders_completed.append(record)
-        elif event_type == "SHELF_RESTOCKED":
+        elif event_type == "SHELF_RESTOCKED":       # Almacena los eventos de reposición de estanterías
             self.restocks_events.append(record)
-        elif event_type == "CHARGE_STARTED":
+        elif event_type == "CHARGE_STARTED":        # Almacena los eventos de carga de batería
             self.charging_events.append(record)
-        elif event_type == "AGENT_BLOCKED":
+        elif event_type == "AGENT_BLOCKED":         # Almacena los eventos de bloqueo de agentes por colisión
             self.collisions_blocked.append(record)
-        elif event_type == "MESSAGE_SENT":
+        elif event_type == "MESSAGE_SENT":          # Almacena los eventos de mensajes enviados por los agentes
             self.messages_log.append(record)
-        elif event_type == "PLAN_ABANDONED":
+        elif event_type == "PLAN_ABANDONED":        # Almacena los eventos de planes abandonados por los agentes
             self.abandoned_plans.append(record)
-        elif event_type == "BATTERY_CONSUMED":
+        elif event_type == "BATTERY_CONSUMED":      # Almacena los eventos de consumo de batería por los agentes
             self.battery_comsumptions.append(record)
-        elif event_type == "AGENT_DIED":
+        elif event_type == "AGENT_DIED":            # Almacena los eventos de agentes que se quedan sin batería (<= 0)
             self.dead_agents.append(record)
 
     def generate_report(self):

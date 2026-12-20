@@ -387,7 +387,7 @@ class BDIAgent(Observable):
         return None if path is None else len(path)
 
     def _replan(self):
-            """Bloqueo persistente: nueva ruta evitando a los demás agentes."""
+            """Bloqueo persistente: nueva ruta evitando a los agentes cercanos."""
             self.blocked_ticks = 0
             current = self.intentions[0]
             target = current["target"]

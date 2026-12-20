@@ -54,6 +54,7 @@ def print_summary(batch_result: dict, metrics: list[str] | None = None):
 
 
 def _format_value(val: float) -> str:
+    """Formatea un valor numérico para mostrarlo en el gráfico."""
     if val != 0 and abs(val) < 1:
         return f"{val:.3f}"
     if abs(val) >= 100:
@@ -70,6 +71,21 @@ def build_result_path(
     max_ticks: int = MAX_TICKS,
     results_dir: str = "experiments/results",
 ) -> Path:
+    """
+    Construye una ruta de archivo para guardar los resultados del experimento.
+    
+    Args:
+        scenario_name: Nombre del escenario (ej. "scenario_1").
+        param_key: Nombre del parámetro que varía (ej. "num_agents").
+        x_values: Lista de valores del parámetro (ej. [1, 2, 3, 4]).
+        metric_key: Nombre de la métrica a graficar (ej. "orders_completed").
+        n_seeds: Número de semillas utilizadas en el experimento.
+        max_ticks: Número máximo de ticks simulados.
+        results_dir: Carpeta base donde se guardarán los resultados.
+    
+    Returns:
+        Ruta completa del archivo de resultados (Path).
+    """
     x_clean = param_key.replace("_", "")
     y_clean = metric_key.replace("_", "")
     if x_values:
@@ -81,7 +97,30 @@ def build_result_path(
     return Path(results_dir) / filename
 
 
-def _finalize_plot(fig, ax, xlabel: str, ylabel: str, title: str, save_path: str | Path | None, show: bool, standalone: bool):
+def _finalize_plot(
+        fig,
+        ax,
+        xlabel: str,
+        ylabel: str,
+        title: str,
+        save_path: str | Path | None,
+        show: bool,
+        standalone: bool
+):
+    """
+    Ajusta el estilo del gráfico y lo guarda/muestra según los parámetros.
+
+    Args:
+        fig: Figura de matplotlib.
+        ax: Eje de matplotlib.
+        xlabel: Etiqueta del eje X.
+        ylabel: Etiqueta del eje Y.
+        title: Título del gráfico.
+        save_path: Ruta para guardar la figura (si None, no se guarda).
+        show: Si es True, se muestra la figura (si ax es None).
+        standalone: Si es True, se asume que el gráfico es independiente y se ajusta el layout.
+    """
+    # Ajustes estéticos del gráfico
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
     ax.spines["left"].set_color("#CBD5E1")
@@ -91,11 +130,13 @@ def _finalize_plot(fig, ax, xlabel: str, ylabel: str, title: str, save_path: str
     ax.set_axisbelow(True)
     ax.margins(0.15)
 
+    # Ajusta etiquetas y título del gráfico
     ax.set_xlabel(xlabel, fontsize=10.5, color="#1E293B", labelpad=8)
     ax.set_ylabel(ylabel, fontsize=10.5, color="#1E293B", labelpad=8)
     ax.set_title(title, fontsize=12, fontweight="bold", color="#0F172A", pad=12, loc="center")
     ax.legend(frameon=False, fontsize=9, loc="best")
 
+    # Guarda o muestra la figura según los parámetros
     if standalone:
         fig.tight_layout()
         if save_path:
@@ -121,7 +162,22 @@ def plot_metric_by_param(
     save_path: str | Path | None = None,
     show: bool = True
 ):
-    """Grafica media ± desviación típica de `metric_key` frente a `param_key`."""
+    """
+    Grafica media ± desviación típica de `metric_key` frente a `param_key`.
+    
+    Args:
+        batch_results: Lista de resultados de lotes (cada uno con 'params', 'raw', 'stats').
+        param_key: Nombre del parámetro que varía (eje X).
+        metric_key: Nombre de la métrica a graficar (eje Y).
+        ylabel: Etiqueta del eje Y (si None, se usa metric_key).
+        title: Título del gráfico (si None, se genera automáticamente).
+        xlabel: Etiqueta del eje X (si None, se usa param_key).
+        ax: Eje de matplotlib para dibujar (si None, se crea uno nuevo).
+        color: Color de la línea y puntos.
+        show_seeds: Si es True, se muestran los puntos individuales de cada semilla.
+        save_path: Ruta para guardar la figura (si None, no se guarda).
+        show: Si es True, se muestra la figura (si ax es None).
+    """
     x = [b["params"][param_key] for b in batch_results]
     means = [b["stats"][metric_key][0] for b in batch_results]
     stds = [b["stats"][metric_key][1] for b in batch_results]
@@ -193,25 +249,45 @@ def plot_metric_vs_metric(
     save_path: str | Path | None = None,
     show: bool = True,
 ):
-    """Grafica la relación entre dos métricas (medias ± σ en ambos ejes)."""
+    """
+    Grafica la relación entre dos métricas (medias ± σ en ambos ejes).
+    
+    Args:
+        batch_results: Lista de resultados de lotes (cada uno con 'params', 'raw', 'stats').
+        x_metric_key: Nombre de la métrica para el eje X.
+        y_metric_key: Nombre de la métrica para el eje Y.
+        param_key: Nombre del parámetro que varía (para anotaciones de puntos).
+        xlabel: Etiqueta del eje X (si None, se usa x_metric_key).
+        ylabel: Etiqueta del eje Y (si None, se usa y_metric_key).
+        title: Título del gráfico (si None, se genera automáticamente).
+        ax: Eje de matplotlib para dibujar (si None, se crea uno nuevo).
+        color: Color de la línea y puntos.
+        show_seeds: Si es True, se muestran los puntos individuales de cada semilla.
+        save_path: Ruta para guardar la figura (si None, no se guarda).
+        show: Si es True, se muestra la figura (si ax es None).
+    """
+    # Extrae medias y desviaciones típicas de las métricas para cada lote
     x_means = [b["stats"][x_metric_key][0] for b in batch_results]
     x_stds = [b["stats"][x_metric_key][1] for b in batch_results]
     y_means = [b["stats"][y_metric_key][0] for b in batch_results]
     y_stds = [b["stats"][y_metric_key][1] for b in batch_results]
     n_seeds = len(batch_results[0]["raw"]) if batch_results else 0
 
+    # Configuración del gráfico
     standalone = ax is None
     if standalone:
         fig, ax = plt.subplots(figsize=(8.5, 5), dpi=120)
     else:
         fig = ax.figure
 
+    # Banda ± desviación típica en ambos ejes
     if show_seeds:
         for b in batch_results:
             xs = [r[x_metric_key] for r in b["raw"] if x_metric_key in r and y_metric_key in r]
             ys = [r[y_metric_key] for r in b["raw"] if x_metric_key in r and y_metric_key in r]
             ax.scatter(xs, ys, color=color, alpha=0.22, s=20, zorder=2)
 
+    # Línea principal con marcadores con borde blanco y barras de error
     ax.errorbar(
         x_means, y_means, xerr=x_stds, yerr=y_stds,
         fmt="none", ecolor=color, elinewidth=1.2, capsize=3, alpha=0.45, zorder=3, label="± 1σ",
@@ -223,6 +299,7 @@ def plot_metric_vs_metric(
         zorder=4, label="Media",
     )
 
+    # Añade anotaciones con los valores de los parámetros
     if param_key:
         for b, xm, ym in zip(batch_results, x_means, y_means):
             ax.annotate(
@@ -236,6 +313,7 @@ def plot_metric_vs_metric(
                 color="#1E293B",
             )
 
+    # Ajusta etiquetas y título del gráfico
     label_x = xlabel or x_metric_key
     label_y = ylabel or y_metric_key
     _finalize_plot(
