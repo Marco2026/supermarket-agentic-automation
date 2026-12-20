@@ -147,7 +147,7 @@ class Experiment:
         num_shelves = MAP_1.count("S")
         products = [f"Product {i}" for i in range(1, num_shelves + 1)]
 
-        # Genera 100 pedidos usando OrderGenerator con distribución gaussiana
+        # Genera 100 pedidos usando OrderGenerator con ponderación gaussiana
         order_gen = OrderGenerator(
             products=products,
             seed=seed,
@@ -178,7 +178,7 @@ class Experiment:
         num_shelves = MAP_2.count("S")
         products = [f"Product {i}" for i in range(1, num_shelves + 1)]
 
-        # Genera 100 pedidos usando OrderGenerator con distribución gaussiana
+        # Genera 100 pedidos usando OrderGenerator con ponderación gaussiana
         order_gen = OrderGenerator(
             products=products,
             seed=seed,
@@ -209,7 +209,7 @@ class Experiment:
         num_shelves = MAP_3.count("S")
         products = [f"Product {i}" for i in range(1, num_shelves + 1)]
 
-        # Genera 100 pedidos usando OrderGenerator con distribución gaussiana
+        # Genera 100 pedidos usando OrderGenerator con ponderación gaussiana
         order_gen = OrderGenerator(
             products=products,
             seed=seed,
