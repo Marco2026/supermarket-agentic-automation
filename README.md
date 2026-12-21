@@ -45,7 +45,7 @@ El módulo `World` contiene las siguientes clases:
 Por simplicidad, se ha elegido representar el supermercado mediante una cuadrícula de tipo *GridWorld*. Cada cuadrícula del supermercado puede ser de los siguientes tipos: `F` (*Floor*), `S` (*Shelf*), `C` (*Cart*), `W` (*Warehouse floor*), `B` (*Battery charger*), `R` (*Rack*) y `N` (*None*, para representar celdas que no tienen función), como se aprecia en la Figura 2.
 
 ![Representación de celdas del mapa](img/celdas_mapa.png)
-*Figura 2 representación del mapa 1 por defecto (izquierda) y con el tipo de celda sobre cada una (derecha).*
+*Figura 2: representación del mapa 1 por defecto (izquierda) y con el tipo de celda sobre cada una (derecha).*
 
 El mapa de la Figura 2 es el primer mapa. En los experimentos se han utilizado 3 de ellos y todos tienen una parte de supermercado normal y un almacén con cargadores y *racks* de donde se cogen productos para reponer las estanterías.
 
@@ -72,7 +72,7 @@ Interrumpe cualquier acción si no es posible realizarla. Las reglas reactivas s
 3. Abandonar misión e ir a cargar si el agente no lleva un producto y su batería está por debajo de cierto umbral.
 4. Tras llevar varios *ticks* libre (sin deseos ni intenciones), se va a cargar para no bloquear el paso.
 
-Cabe destacar que la capa reactiva está diseñada para no permitir que el agente se quede sin batería, dado que de hacerlo se quedaría parado bloqueando el paso y, tal vez, con algún producto encima.
+Cabe destacar que la capa reactiva está diseñada para tratar de impedir que el agente se quede sin batería, dado que de hacerlo se quedaría parado bloqueando el paso y, tal vez, con algún producto encima.
 #### 1.2.2. Capa deliberativa
 
 La capa deliberativa se ejecuta si la capa reactiva no toma el control durante ese *tick*. Esta capa sirve para adoptar deseos y realizar y expandir intenciones en función de las creencias que tiene el agente sobre el mundo.
@@ -113,7 +113,7 @@ La capa social se ejecuta en cada *tick* y sirve para permitir la comunicación 
 
 El módulo `Communication` contiene las siguientes clases:
 - `Manager.py`: es el gestor de un carro, se podría ver como un sensor que observa el carro. Se encarga de recibir pedidos, organizar a los agentes y reclutarlos para formar un equipo que complete el pedido. Hay un *manager* por carro y el orden en el que se ejecutan las acciones de cada *manager* es aleatorio en cada *tick* para simular simultaneidad en su comportamiento. Los *managers* ejecutan sus acciones después de los agentes.
-- `Network.py`: es la red a través de la cual se envían los mensajes. Los mensajes se envían al final del *tick* y se leen cuando se ejecuta la capa social del agente en el siguiente *tick*, de forma que lo único que afecta a sus decisiones es el orden de ejecución que tengan en ese *tick*. Esto evita que ciertas acciones dependan de si un agente se ejecuta primero y envía un mensaje a otro agente que se ejecuta después, de tal forma que el segundo contaría con información social actualizada en ese mismo *tick*. En el diseño realizado en este trabajo no se contemplan errores de envío en la red, por lo que es seguro que todos los mensajes llegan a su destinatario.
+- `Network.py`: es la red a través de la cual se envían los mensajes. Los mensajes se entregan al final de cada *tick* y se leen cuando se ejecuta la capa social del agente en el siguiente *tick*. Esto evita que ciertas acciones que dependen de la información social se vean influenciadas si un agente se ejecuta primero y envía un mensaje a otro agente que se ejecuta después, ya que el segundo contaría con información social actualizada en ese mismo *tick*. En el diseño realizado en este trabajo no se contemplan errores de envío en la red, por lo que es seguro que todos los mensajes llegan a su destinatario.
 
 El protocolo de comunicación utilizado en el trabajo se divide en dos partes. La primera parte se centra en el reclutamiento de los agentes por parte de los *managers* para formar un equipo asignado a un pedido. La segunda parte consiste en, una vez que los agentes forman un equipo con el *manager*, gestionar el pedido mediante asignación de tareas.
 
@@ -256,7 +256,7 @@ Por último, podemos observar la batería total consumida por los agentes entre 
 ![Batería por pedido en el mapa 3](img/scenario_3_x_numagents_1-6_y_batteryperorder_t_10000_s_30.png)
 *Figura 16: promedio de batería total consumida entre número de pedidos completados según el número de agentes en el mapa 3.*
 
-En las figuras 14, 15 y 16 se puede observar que la batería total consumida entre el número de pedidos completados es levemente distinta según el mapa. Esto tiene sentido, ya que hay mapas con más área que otros o que tienen el almacén situado en una zona central en lugar de una zona más apartada. Si observamos las tendencias en las tres gráficas, se puede ver que, como norma general, la batería no tiende a tener un crecimiento exagerado en función del número de agentes hasta los 3 o 4 agentes. A partir de los 4 agentes simultáneos la batería total consumida entre el número de pedidos completados aumenta e incluso se dispara en algunos casos (Figura 15, 6 agentes).
+En las figuras 14, 15 y 16 se puede observar que la batería total consumida entre el número de pedidos completados es levemente distinta según el mapa. Esto tiene sentido, ya que hay mapas con más área que otros o que tienen el almacén situado en una zona central en lugar de una zona más apartada. Si observamos las tendencias en las tres gráficas, se puede ver que, como norma general, la batería no tiende a tener un crecimiento exagerado en función del número de agentes hasta los 3 o 4 agentes, después de los cuales sí que tiende a crecer algo más en los tres mapas. A pesar de esto, sí que se puede observar cierta desviación de la batería consumida respecto de la media para casi todas las ejecuciones, especialmente en el caso del mapa 3 (Figura 16), lo cual sugiere que esta medida es más dependiente de los pedidos concretos que se realicen a los agentes que otras.
 
 Es importante contemplar esta métrica para comprobar el rendimiento de nuestros agentes, es decir, la relación entre lo que obtenemos (pedidos completados) en función de lo que gastamos (batería total consumida). Sin embargo, es importante contextualizar esta medida con el número de pedidos totales completados, ya que se puede observar que para 6 agentes, el coste entre el número de pedidos completados aumenta como norma general (especialmente en los mapas 2 y 3, figuras 15 y 16) y el aumento de pedidos completados disminuye como norma general (figuras 6 y 7). La excepción es el mapa 1, pero este mapa es el único de los tres cuya distribución no está inspirada en un supermercado real (Figura 4).
 
@@ -266,6 +266,6 @@ Como conclusiones fundamentales de la experimentación, se ha comprobado que aum
 
 En cuanto a la comunicación, se comprueba que es efectiva. Sin ella, los pedidos serían imposibles de realizar debido a que el *manager* es el encargado de saber qué pedidos faltan para completar el pedido y el encargado de organizar a los distintos agentes para conseguir los productos faltantes. El crecimiento en el número de mensajes intercambiados en la red disminuye conforme aumenta el número de agentes, lo que también puede ser debido al decrecimiento en el número de pedidos completados debido a los bloqueos: al haber menos crecimiento en el número de pedidos completados hay menos crecimiento en el número de mensajes intercambiados.
 
-Todo esto sugiere que incrementar el número de agentes simultáneos sólo tiene sentido cuando se perfecciona el comportamiento de los agentes para evitar bloqueos entre ellos. Esta mejora podría hacer que la disminución del crecimiento en ciertas gráficas a partir de 4 o 5 agentes siguiera escalando hasta un mayor número de agentes.
+Todo esto sugiere que incrementar el número de agentes simultáneos sólo tiene sentido cuando se perfecciona el comportamiento de los agentes para evitar bloqueos entre ellos. Esta mejora podría hacer que la disminución del crecimiento en las gráficas de pedidos completados y mensajes totales a partir de 4 o 5 agentes siguiera escalando al utilizar más agentes.
 
 Para concluir, también se ha comprobado que la arquitectura BDI sobre un agente híbrido realiza un buen trabajo en la tarea que se le ha encomendado en el presente trabajo. Esta forma de diseñar el agente, junto con la comunicación en dos niveles (reclutamiento y *Contract Net*) han hecho posible que un sistema multiagente se encargue de una tarea que un agente por sí solo realiza de forma menos efectiva.

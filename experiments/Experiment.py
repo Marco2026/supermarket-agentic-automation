@@ -157,6 +157,7 @@ class Experiment:
             max_items=5,
             min_qty=1,
             max_qty=4,
+            shuffle_catalog=True
         )
         orders = order_gen.generate_orders(100)
 
@@ -188,6 +189,7 @@ class Experiment:
             max_items=5,
             min_qty=1,
             max_qty=4,
+            shuffle_catalog=True
         )
         orders = order_gen.generate_orders(100)
 
@@ -219,6 +221,7 @@ class Experiment:
             max_items=5,
             min_qty=1,
             max_qty=4,
+            shuffle_catalog=True
         )
         orders = order_gen.generate_orders(100)
 
