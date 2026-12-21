@@ -184,6 +184,12 @@ Para lanzar los experimentos es necesario seguir los siguientes pasos:
 pip install -r requirements.txt
 ```
 
+Para correr el código en una máquina con Ubuntu, es necesario instalar las librerías necesarias para guardar las gráficas al correr los experimentos.
+
+~~~Bash
+sudo apt update && sudo apt install -y libxcb-xinerama0
+~~~
+
 2. Acceder a la clase `main.py` desde un IDE como *vscode* y darle a ejecutar. Este código es el que se utiliza:
 
 ~~~Python
@@ -199,6 +205,8 @@ if __name__ == "__main__":
 if __name__ == "__main__":
 	launch_visual_experiment(num_escenario=1, num_agentes=4)
 ~~~
+
+*Nota: el código se ha probado sobre los sistemas operativos Ubuntu versión 24.04 LTS y Windows 11 Home 26H2*
 
 ### 2.3. Análisis de los resultados
 
