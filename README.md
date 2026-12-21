@@ -2,19 +2,36 @@
 
 ## Índice
 
+- [1. Descripción del trabajo y su implementación](#1-descripción-del-trabajo-y-su-implementación)
+  - [1.1. Módulo World](#11-módulo-world)
+  - [1.2. Módulo Agents](#12-módulo-agents)
+    - [1.2.1. Capa Reactiva](#121-capa-reactiva)
+    - [1.2.2. Capa deliberativa](#122-capa-deliberativa)
+    - [1.2.3. Capa social](#123-capa-social)
+  - [1.3. Módulo Communication](#13-módulo-communication)
+    - [1.3.1. Comunicación para reclutamiento](#131-comunicación-para-reclutamiento)
+    - [1.3.2. Comunicación dentro del equipo](#132-comunicación-dentro-del-equipo)
+  - [1.4. Módulo Experiments](#14-módulo-experiments)
+  - [1.5. Clase global_config.py](#15-clase-global_configpy)
+  - [1.6. Clase main.py](#16-clase-mainpy)
+- [2. Experimentación](#2-experimentación)
+  - [2.1. Configuración de los experimentos](#21-configuración-de-los-experimentos)
+  - [2.2. Lanzar los experimentos](#22-lanzar-los-experimentos) (Instrucciones de despliegue)
+  - [2.3. Análisis de los resultados](#23-análisis-de-los-resultados)
+- [3. Conclusiones](#3-conclusiones)
 
 ## 1. Descripción del trabajo y su implementación
 
 En este trabajo se ha desarrollado un sistema multiagente formado por agentes BDI híbridos para la realización de la compra en un supermercado. La arquitectura del código a nivel de módulos queda representada en la Figura 1:
 
-![[SAA_Architecture.png|700]]
+![Arquitectura de módulos](img/SAA_Architecture.png)
 *Figura 1: arquitectura de módulos de la implementación.*
 
 En la figura se pueden apreciar las clases $\texttt{main.py}$, $\texttt{global\_config.py}$ y los módulos $\texttt{Agents}$, $\texttt{Communication}$, $\texttt{World}$ y $\texttt{Experiments}$. Las flechas del diagrama denotan una dependencia entre clases o módulos que salen desde la parte inferior de la clase o módulo que importa hacia la parte superior de la clase o módulo importado.
 
 En las subsecciones siguientes se ahonda en los detalles de la arquitectura, la implementación y las decisiones de diseño de cada módulo y clase.
 
-El código funcional y comentado puede encontrarse en el siguiente repositorio: [https://github.com/Marco2026/supermarket-agentic-automation](https://github.com/Marco2026/supermarket-agentic-automation)
+Todo el código funcional y comentado puede encontrarse en este mismo repositorio.
 
 ### 1.1. Módulo World
 
@@ -27,7 +44,7 @@ El módulo $\texttt{World}$ contiene las siguientes clases:
 
 Por simplicidad, se ha elegido representar el supermercado mediante una cuadrícula de tipo *GridWorld*. Cada cuadrícula del supermercado puede ser de los siguientes tipos: $\texttt{F}$ (*Floor*), $\texttt{S}$ (*Shelf*), $\texttt{C}$ (*Cart*), $\texttt{W}$ (*Warehouse floor*), $\texttt{B}$ (*Battery charger*), $\texttt{R}$ (*Rack*) y $\texttt{N}$ (*None*, para representar celdas que no tienen función), como se aprecia en la Figura 2.
 
-![[celdas_mapa.png|700]]
+![Representación de celdas del mapa](img/celdas_mapa.png)
 *Figura 2 representación del mapa 1 por defecto (izquierda) y con el tipo de celda sobre cada una (derecha).*
 
 El mapa de la Figura 2 es el primer mapa. En los experimentos se han utilizado 3 de ellos y todos tienen una parte de supermercado normal y un almacén con cargadores y *racks* de donde se cogen productos para reponer las estanterías.
@@ -43,7 +60,7 @@ Todos los agentes que participan en el trabajo cooperativo de realizar la compra
 
 En cuanto a la organización por capas, utilizan la misma que se presentó en la asignatura de SVRAI (ver Figura 3).
 
-![[organizacion_capas_BDI.svg|628]]
+![Organización por capas del agente BDI](img/organizacion_capas_BDI.png)
 *Figura 3: organización por capas del agente BDI híbrido. Fuente: https://www.cs.us.es/~fsancho/Cursos/SVRAI2627/Temas/2_Arquitecturas/.*
 
 En esta arquitectura, la capa reactiva tiene prioridad absoluta sobre la deliberativa y la capa social actualiza las creencias de los agentes en cada *tick* debido a la comunicación. A continuación se explican en mayor detalle los aspectos de estos agentes.
@@ -147,7 +164,7 @@ La información concreta sobre cómo lanzar los experimentos se encuentra en la 
 
 Los experimentos se han lanzado sobre tres escenarios (mapas) con distinta distribución, como se puede apreciar en la Figura 4:
 
-![[mapas_experimentos.png]]
+![Mapas utilizados para los experimentos](img/mapas_experimentos.png)
 *Figura 4: mapas utilizados para los experimentos.*
 
 Por cada escenario se han lanzado experimentos con 1, 2, 3, 4, 5 y 6 agentes trabajando simultáneamente, pudiendo conformar equipos de 4 agentes como máximo por pedido. Los experimentos realizados con un agente sirven como línea base para estudiar cómo se comporta el sistema multiagente al añadir más agentes trabajando al mismo tiempo.
@@ -189,39 +206,39 @@ Tras realizar mediciones sobre las distintas ejecuciones de los experimentos, se
 
 En primer lugar es interesante observar el número de pedidos completados según el número de agentes simultáneos involucrado en la simulación (ver Figuras 5, 6 y 7):
 
-![[scenario_1_x_numagents_1-6_y_orderscompleted_t_10000_s_30.png]]
+![Pedidos completados en el mapa 1](img/scenario_1_x_numagents_1-6_y_orderscompleted_t_10000_s_30.png)
 *Figura 5: pedidos completados medios por número de agentes en el mapa 1.*
 
-![[scenario_2_x_numagents_1-6_y_orderscompleted_t_10000_s_30.png]]
+![Pedidos completados en el mapa 2](img/scenario_2_x_numagents_1-6_y_orderscompleted_t_10000_s_30.png)
 *Figura 6: pedidos completados medios por número de agentes en el mapa 2.*
 
-![[scenario_3_x_numagents_1-6_y_orderscompleted_t_10000_s_30.png]]
+![Pedidos completados en el mapa 3](img/scenario_3_x_numagents_1-6_y_orderscompleted_t_10000_s_30.png)
 *Figura 7: pedidos completados medios por número de agentes en el mapa 3.*
 
 En las gráficas 5, 6 y 7 se observa una tendencia ascendente en el número de pedidos completados medio en función del número de agentes simultáneos. Es interesante resaltar que, conforme aumenta el número de agentes, aumenta la desviación respecto de la media del número de pedidos completados, por lo que introducir más agentes podría hacer algo menos previsible el número de pedidos real que se completará. También se observa que, a partir de los 4 o 5 agentes, la tendencia ascendente se atenúa levemente, lo que podría indicar que aumentar el número de agentes no va a traducirse en una mejora lineal del número de pedidos completados, probablemente debido a bloqueos en pasillos y a objetivos que provocan que los caminos de los agentes se solapen.
 
 Si observamos ahora el número de bloqueos sufridos por los agentes en función del número de agentes simultáneos (ver figuras 8, 9 y 10):
 
-![[scenario_1_x_numagents_1-6_y_totalblocks_t_10000_s_30.png]]
+![Bloqueos totales en el mapa 1](img/scenario_1_x_numagents_1-6_y_totalblocks_t_10000_s_30.png)
 *Figura 8: bloqueos totales medios por número de agentes en el mapa 1.*
 
-![[scenario_2_x_numagents_1-6_y_totalblocks_t_10000_s_30.png]]
+![Bloqueos totales en el mapa 2](img/scenario_2_x_numagents_1-6_y_totalblocks_t_10000_s_30.png)
 *Figura 9: bloqueos totales medios por número de agentes en el mapa 2.*
 
-![[scenario_3_x_numagents_1-6_y_totalblocks_t_10000_s_30.png]]
+![Bloqueos totales en el mapa 3](img/scenario_3_x_numagents_1-6_y_totalblocks_t_10000_s_30.png)
 *Figura 10: bloqueos totales medios por número de agentes en el mapa 3.*
 
 Los bloqueos afectan en gran medida a la realización de los pedidos, ya que retrasan su terminación y aumentan el gasto de batería de los agentes. En las gráficas 8, 9 y 10 se puede observar que para 3 agentes simultáneos o menos no hay tantos bloqueos, pero al aumentar el número de agentes los bloqueos comienzan a dispararse. De nuevo se observa mayor desviación respecto de la media en el número de bloqueos cuanto más agentes trabajan al mismo tiempo, reforzando la dificultad de predecir el comportamiento de los agentes al aumentar su número.
 
 Otro aspecto importante de estos agentes es su capacidad de comunicación. En las figuras 11, 12 y 13 se pueden observar el número total de mensajes intercambiados de media para los distintos números de agentes simultáneos:
 
-![[scenario_1_x_numagents_1-6_y_totalmessages_t_10000_s_30.png]]
+![Mensajes totales en el mapa 1](img/scenario_1_x_numagents_1-6_y_totalmessages_t_10000_s_30.png)
 *Figura 11: mensajes totales medios por número de agentes en el mapa 1.*
 
-![[scenario_2_x_numagents_1-6_y_totalmessages_t_10000_s_30.png]]
+![Mensajes totales en el mapa 2](img/scenario_2_x_numagents_1-6_y_totalmessages_t_10000_s_30.png)
 *Figura 12: mensajes totales medios por número de agentes en el mapa 2.*
 
-![[scenario_3_x_numagents_1-6_y_totalmessages_t_10000_s_30.png]]
+![Mensajes totales en el mapa 3](img/scenario_3_x_numagents_1-6_y_totalmessages_t_10000_s_30.png)
 *Figura 13: mensajes totales medios por número de agentes en el mapa 3.*
 
 En las gráficas 11, 12 y 13 se puede comprobar que el número de mensajes enviados (contando tanto los de los agentes como los de los *managers*, por eso el caso de 1 agente tiene tantos mensajes) crece en gran medida con el número de agentes. Sin embargo, se aprecia que a partir de los 4 agentes el crecimiento del número de mensajes totales enviados en la red comienza a menguar. Esto puede deberse en cierta medida al hecho de que la red se considera «perfecta», es decir, que no se cometen errores o se pierden paquetes durante el envío de mensajes.
@@ -230,13 +247,13 @@ A pesar de ello, tal y como funciona actualmente la red, es interesante comproba
 
 Por último, podemos observar la batería total consumida por los agentes entre el número de pedidos completados para tener una medida de lo que cuesta en promedio completar un pedido en función del número de agentes (ver figuras 14, 15 y 16):
 
-![[scenario_1_x_numagents_1-6_y_batteryperorder_t_10000_s_30.png]]
+![Batería por pedido en el mapa 1](img/scenario_1_x_numagents_1-6_y_batteryperorder_t_10000_s_30.png)
 *Figura 14: promedio de batería total consumida entre número de pedidos completados según el número de agentes en el mapa 1.*
 
-![[scenario_2_x_numagents_1-6_y_batteryperorder_t_10000_s_30.png]]
+![Batería por pedido en el mapa 2](img/scenario_2_x_numagents_1-6_y_batteryperorder_t_10000_s_30.png)
 *Figura 15: promedio de batería total consumida entre número de pedidos completados según el número de agentes en el mapa 2.*
 
-![[scenario_3_x_numagents_1-6_y_batteryperorder_t_10000_s_30.png]]
+![Batería por pedido en el mapa 3](img/scenario_3_x_numagents_1-6_y_batteryperorder_t_10000_s_30.png)
 *Figura 16: promedio de batería total consumida entre número de pedidos completados según el número de agentes en el mapa 3.*
 
 En las figuras 14, 15 y 16 se puede observar que la batería total consumida entre el número de pedidos completados es levemente distinta según el mapa. Esto tiene sentido, ya que hay mapas con más área que otros o que tienen el almacén situado en una zona central en lugar de una zona más apartada. Si observamos las tendencias en las tres gráficas, se puede ver que, como norma general, la batería no tiende a tener un crecimiento exagerado en función del número de agentes hasta los 3 o 4 agentes. A partir de los 4 agentes simultáneos la batería total consumida entre el número de pedidos completados aumenta e incluso se dispara en algunos casos (Figura 15, 6 agentes).
