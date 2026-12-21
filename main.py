@@ -13,7 +13,7 @@ METRICS_TO_SHOW = {
     "orders_completed_per_tick": "Pedidos por tick",
     "total_messages": "Mensajes totales",
     "total_battery_consumed": "Batería consumida total",
-    "battery_per_order": "Batería por pedido",
+    "battery_per_order": "Batería total entre pedidos completados",
     "total_blocks": "Bloqueos totales",
     "total_deaths": "Muertes por batería",
 }
@@ -49,6 +49,7 @@ def launch_experiment(num_escenario: int = 1, show: bool = False):
             results_by_agents,
             "num_agents",
             metric_key,
+            title=f"Mapa {num_escenario}: {ylabel} (media ± σ, {NUM_SEEDS} semillas)",
             xlabel="Número de agentes",
             ylabel=ylabel,
             save_path=save_path,
@@ -57,7 +58,7 @@ def launch_experiment(num_escenario: int = 1, show: bool = False):
 
 
 def launch_visual_experiment(num_escenario: int = 1, seed: int = 0, num_agents: int = 3):
-    """Función principal para ejecutar el experimento visual de prueba."""
+    """Función para ejecutar el experimento visual de prueba."""
     print(f"=== Experimento visual: Escenario {num_escenario} ===")
     match num_escenario:
         case 1:
@@ -73,5 +74,5 @@ if __name__ == "__main__":
     launch_experiment(num_escenario=2)
     launch_experiment(num_escenario=3)
 
-    # Lanzar experimento visual de prueba
-    # launch_visual_experiment(num_escenario=2)
+    # Lanzar experimento visual de prueba (descomentar la línea)
+    # launch_visual_experiment(num_escenario=1, num_agents=4)

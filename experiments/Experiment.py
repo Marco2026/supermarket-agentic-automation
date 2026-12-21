@@ -192,7 +192,7 @@ class Experiment:
         orders = order_gen.generate_orders(100)
 
         # Define las posiciones iniciales de los agentes y los carros para el escenario 2
-        agent_starts = {1: (1, 0), 2: (3, 0), 3: (5, 0), 4: (1, 2), 5: (3, 2), 6: (5, 2)}
+        agent_starts = {1: (1, 12), 2: (1, 14), 3: (1, 16), 4: (3, 12), 5: (3, 14), 6: (3, 16)}
         agent_starts = dict(list(agent_starts.items())[:num_agents])
         cart_positions = [(8, 1), (11, 1), (11, 19), (14, 19)]
         return cls(
